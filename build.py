@@ -812,34 +812,6 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         if (f, p) in controla:
             it["e"] = controla[(f, p)]
 
-    # SBZ: ponto de pedido e estoque de seguranca, por filial + produto.
-    # Vai num dicionario separado ("indice da filial|codigo") para nao mexer no
-    # formato das linhas de ativos e zerados.
-    #
-    # Entra TODA linha do SBZ daquela filial, inclusive a que tem ponto zero.
-    # E de proposito: o ponto de pedido e por filial, e o mesmo produto pode ter
-    # ponto cadastrado numa filial e nenhum na outra. Guardando tambem os zeros,
-    # o app distingue tres situacoes em vez de duas:
-    #   chave existe e ponto > 0 .... tem ponto cadastrado nesta filial
-    #   chave existe e ponto = 0 .... cadastrado no SBZ, porem sem ponto
-    #   chave nao existe ........... o produto nem esta no SBZ desta filial
-    # Assim a aba Comprar nunca mostra numero de ponto onde nao ha cadastro.
-    #
-    # Cada linha e [ponto, seguranca, lote economico, qtd. da embalagem]. O lote e a
-    # embalagem servem para a aba Comprar arredondar o pedido para cima, em vez de
-    # pedir quantidade quebrada ou de 1 em 1.
-    ponto = {}
-    if sbz is not None and not sbz.empty:
-        for _, r in sbz[sbz["P"] != ""].iterrows():
-            if r["F"] not in idx_filial:
-                continue
-            pp = numero(r.get("Ponto Pedido", 0))
-            seg = numero(r.get("Seguranca", 0))
-            lote = numero(r.get("Lote Econom.", 0))
-            emb = numero(r.get("Qtd.Embalag.", 0))
-            ponto["%d|%s" % (idx_filial[r["F"]], r["P"])] = [
-                round(pp, 3), round(seg, 3), round(lote, 3), round(emb, 3)]
-
     ativos, zerados = [], []
     for it in itens.values():
         linhas = [r for r in it["r"] if r[1] or r[2] or r[4] or r[5] or r[9]]
@@ -972,7 +944,6 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         "zerados": zerados,
         "pendentes": pendentes,
         "movimentos": movimentos,
-        "pp": ponto,
     }
     # marca curta que muda so quando os dados mudam: serve para conferir
     # se dois aparelhos estao vendo a mesma versao
@@ -1119,27 +1090,6 @@ def principal(saida=None):
         nao = sum(1 for a in base["ativos"] if a.get("e") == 0)
         sem = sum(1 for a in base["ativos"] if "e" not in a)
         print("  controla endereco .. %d sim, %d nao, %d sem indicador (itens ativos)" % (sim, nao, sem))
-        pp = base.get("pp") or {}
-        com_pp = sum(1 for v in pp.values() if v[0] > 0)
-        com_seg = sum(1 for v in pp.values() if v[1] > 0)
-        com_lote = sum(1 for v in pp.values() if v[2] > 1)
-        com_emb = sum(1 for v in pp.values() if v[3] > 1)
-        print("  ponto de pedido .... %d com ponto, %d sem ponto, %d com estoque de seguranca"
-              % (com_pp, len(pp) - com_pp, com_seg))
-        print("  lote de compra ..... %d com lote economico > 1, %d com embalagem > 1"
-              % (com_lote, com_emb))
-        por_filial = {}
-        for chave_pp, v in pp.items():
-            i = int(chave_pp.split("|")[0])
-            linha = por_filial.setdefault(i, [0, 0])
-            linha[0] += 1
-            if v[0] > 0:
-                linha[1] += 1
-        for i, nome in enumerate(base["filiais"]):
-            linha = por_filial.get(i)
-            if linha:
-                print("    filial %s ....... %d de %d itens do SBZ com ponto cadastrado"
-                      % (nome, linha[1], linha[0]))
     print("  marca dos dados .... %s" % base["marca"])
     print("  marca do app ....... %s   (template.html de %s)" % (marca_app, quando_modelo))
     if base.get("semCustos"):
