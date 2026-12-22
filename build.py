@@ -490,6 +490,44 @@ def achar_planilhas():
     return sorted(arquivos, key=lambda a: (os.path.getmtime(a), a))
 
 
+# Documentacao: fica na pasta 'dados' de proposito e NAO e planilha nenhuma.
+# O LEIA-ME.txt esta ate versionado por excecao explicita no .gitignore
+# ('!dados/LEIA-ME.txt'). Avisar dele todo build seria um alerta falso fixo, e
+# alerta falso fixo ensina a pular o bloco inteiro: ai o .csv esquecido, que e
+# o que este aviso existe para pegar, volta a passar batido.
+EXTENSOES_DE_DOCUMENTACAO = (".txt", ".md")
+
+
+def arquivos_descartados():
+    """Arquivos que estao em 'dados' mas o build nem tenta abrir.
+       Sem isto eles somem calados: a listagem de 'outros' so aparece quando
+       nao ha NENHUMA planilha, entao com um .xlsx na pasta um .csv fica invisivel.
+       Documentacao (.txt, .md) nao entra: nao e planilha em formato errado."""
+    if not os.path.isdir(PASTA_DADOS):
+        return []
+    fora = []
+    for n in sorted(os.listdir(PASTA_DADOS)):
+        if not os.path.isfile(os.path.join(PASTA_DADOS, n)):
+            continue
+        baixo = n.lower()
+        if n.startswith("~$"):
+            fora.append((n, "arquivo temporario do Excel (o arquivo esta aberto?)"))
+        elif baixo.endswith(EXTENSOES_DE_DOCUMENTACAO):
+            continue
+        elif not baixo.endswith((".xlsx", ".xlsm", ".xls")):
+            fora.append((n, "extensao nao reconhecida"))
+    return fora
+
+
+def e_mao_de_obra(codigo):
+    """Codigo de mao de obra / rateio, nao material de almoxarifado.
+       O 'MO' aparece no comeco (MO0001) ou no fim (990103004MO). Testar so o
+       comeco jogava 990103004MO na lista de 'investigar', que e justamente a
+       lista que tem de ficar curta para alguem olhar."""
+    c = (codigo or "").strip().upper().lstrip("0")
+    return c.startswith("MO") or c.endswith("MO")
+
+
 def ler_planilha(caminho):
     """Descobre em que linha esta o cabecalho e qual e o tipo do arquivo."""
     try:
@@ -845,6 +883,46 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
             % (len(sem_desc), " (%d completados com a descricao de outra filial)" % completadas if completadas else "",
                ", ".join(a["c"] for a in sem_desc[:5])))
 
+    # B04: item com saldo e nenhuma linha de endereco. O app nao sabe dizer onde buscar.
+    # Pior ainda quando a SBZ diz que esse item CONTROLA endereco.
+    sem_end, sem_end_sim = {}, {}
+    for a in ativos:
+        if sum(r[1] for r in a["r"]) > 0 and not any(r[9] for r in a["r"]):
+            f = filiais[a["f"]]
+            sem_end[f] = sem_end.get(f, 0) + 1
+            if a.get("e") == 1:
+                sem_end_sim[f] = sem_end_sim.get(f, 0) + 1
+    if sem_end:
+        AVISOS.append(
+            "%d itens tem saldo mas NENHUMA linha de endereco: o app mostra o saldo e\n"
+            "  nao sabe dizer onde o material esta. Destes, %d estao marcados com\n"
+            "  Contr.Endere = sim na SBZ, ou seja, deveriam estar enderecados.\n"
+            "  Por filial: %s.\n"
+            "  Nada foi filtrado: eles continuam no app, so sem endereco."
+            % (sum(sem_end.values()), sum(sem_end_sim.values()),
+               "; ".join("%s: %d (%d com Contr.Endere = sim)" % (f, n, sem_end_sim.get(f, 0))
+                         for f, n in sorted(sem_end.items()))))
+
+    # B08: saldo negativo no saldo fisico. Nao e filtrado, so avisado.
+    negativos = [(filiais[a["f"]], a["c"], r[1]) for a in ativos for r in a["r"] if r[1] < 0]
+    if negativos:
+        por_filial = {}
+        for f, c, v in negativos:
+            por_filial[f] = por_filial.get(f, 0) + 1
+        codigos = sorted(set(c for f, c, v in negativos))
+        linhas_mo = sum(1 for f, c, v in negativos if e_mao_de_obra(c))
+        outros = sorted(set(c for f, c, v in negativos if not e_mao_de_obra(c)))
+        AVISOS.append(
+            "%d linhas do saldo fisico vieram com saldo NEGATIVO (a menor: %s).\n"
+            "  Por filial: %s.\n"
+            "  %d dessas %d linhas sao de codigo 'MO...' (mao de obra / rateio, nao e\n"
+            "  material de almoxarifado). Fora desses, %d linha(s): %s.\n"
+            "  Nada foi filtrado: as linhas estao na base como vieram do Protheus."
+            % (len(negativos), ("%.3f" % min(v for f, c, v in negativos)).replace(".", ","),
+               "; ".join("%s: %d" % (f, n) for f, n in sorted(por_filial.items())),
+               linhas_mo, len(negativos), len(negativos) - linhas_mo,
+               ", ".join(outros[:5]) if outros else "nenhuma"))
+
     ativos.sort(key=lambda x: (x["f"], x["c"]))
     zerados.sort(key=lambda x: (x[0], x[1]))
 
@@ -855,6 +933,13 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         for it in ativos:
             for r in it["r"]:
                 r[3] = 0.0
+
+    def desc_do_item(f, p):
+        it = itens.get((f, p))
+        if not it:
+            return ""
+        d = it.get("d")
+        return textos[d] if isinstance(d, int) else (d or "")
 
     pendentes = []
     if sda is not None and not sda.empty:
@@ -878,20 +963,12 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
                 continue
             desc = "" if pd.isna(r.get("Descricao")) else str(r.get("Descricao")).strip()
             if not desc:
-                it = itens.get((r["F"], r["P"]))
-                if it is not None and isinstance(it.get("d"), str):
-                    desc = it["d"]
+                # it["d"] ja virou indice de texto nos itens ativos: desc_do_item trata os dois casos
+                desc = desc_do_item(r["F"], r["P"])
             origem = "" if pd.isna(r.get("Origem Mov")) else str(r.get("Origem Mov")).strip()
             pendentes.append([idx_filial[r["F"]], r["P"], ref(desc), r["A"],
                               r["_saldo"], r["_ori"], r["_doc"], r["_dia"], origem])
         pendentes.sort(key=lambda x: (x[7] or 99999, x[6], x[1]))
-
-    def desc_do_item(f, p):
-        it = itens.get((f, p))
-        if not it:
-            return ""
-        d = it.get("d")
-        return textos[d] if isinstance(d, int) else (d or "")
 
     def texto(r, *nomes):
         for n in nomes:
@@ -931,6 +1008,22 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
             ])
         if estornadas:
             AVISOS.append("%d movimentacao(oes) estornada(s) ficaram de fora do inventario." % estornadas)
+
+        # B02: a coluna de descricao da SD3 vem vazia. O que sobra e herdado do saldo
+        # fisico (desc_do_item); produto que nao esta no saldo fisico fica sem nome nenhum.
+        sem_desc_mov = sum(1 for m in movimentos if not textos[m[2]].strip())
+        if sem_desc_mov:
+            vazias = sum(1 for v in sd3["Descr. Prod"]
+                         if pd.isna(v) or str(v).strip().lower() in ("", "nan")) \
+                     if "Descr. Prod" in sd3.columns else 0
+            AVISOS.append(
+                "%d de %d movimentos (%.1f%%) estao SEM DESCRICAO no inventario.\n"
+                "  A coluna 'Descr. Prod' da SD3 veio vazia em %d de %d linhas (%.0f%%),\n"
+                "  entao o nome so aparece quando da para herdar do saldo fisico.\n"
+                "  Para resolver: exporte a SD3 com a coluna de descricao preenchida."
+                % (sem_desc_mov, len(movimentos), 100.0 * sem_desc_mov / len(movimentos),
+                   vazias, len(sd3), 100.0 * vazias / len(sd3) if len(sd3) else 0))
+
         movimentos.sort(key=lambda x: (-x[7], x[0], x[1]))
 
     base = {
@@ -1096,6 +1189,14 @@ def principal(saida=None):
         print("  custos ............. FORA da base (INCLUIR_CUSTOS = False no build.py)")
     if base["semSB2"]:
         print("  sem saldo fisico ... filial %s (so tem enderecamento)" % ", ".join(base["semSB2"]))
+
+    descartados = arquivos_descartados()
+    if descartados:
+        print("")
+        print("  Arquivos que estao em 'dados' e o build NAO leu:")
+        for nome, motivo in descartados:
+            print("  [descartado]     %-34s %s" % (nome[:34], motivo))
+        print("  So entram .xlsx, .xlsm e .xls. Converta o arquivo ou tire ele da pasta.")
 
     for aviso in AVISOS:
         print("")

@@ -28,6 +28,7 @@ import urllib.parse
 import re
 import json
 import shutil
+import secrets
 import importlib
 
 RAIZ = os.path.dirname(os.path.abspath(__file__))
@@ -297,6 +298,26 @@ PASTA_SUBSTITUIDOS = os.path.join(PASTA_DADOS, "_substituidos")
 TAMANHO_MAXIMO = 80 * 1024 * 1024
 TRAVA_ENVIO = threading.Lock()
 
+# ---------------------------------------------------------------------
+#  CODIGO DE ACESSO PELA REDE
+#  Quem abre o app pelo celular (ou de outro computador do wi-fi)
+#  digita este codigo uma vez para poder MANDAR PLANILHA. Ele nao
+#  protege a leitura: o index.html continua saindo para quem pedir,
+#  sem codigo nenhum, igual ao que ja esta no GitHub Pages publico.
+#  O codigo guarda so as rotas base/* , que sao as que TROCAM a base.
+#  Quem usa o proprio computador onde o servidor roda nao precisa de
+#  nada, como sempre foi.
+#
+#  O codigo muda toda vez que o servidor e aberto e so existe na
+#  memoria: nunca e gravado em arquivo nem entra no index.html, que e
+#  publicado no GitHub Pages e qualquer um na internet le.
+# ---------------------------------------------------------------------
+CABECALHO_TOKEN = "X-Token-Base"
+# sem O/0 e sem I/1/L: no celular ninguem erra o que nao da para confundir
+_LETRAS_DO_TOKEN = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+TOKEN = "".join(secrets.choice(_LETRAS_DO_TOKEN) for _ in range(8))
+ENDERECOS_LOCAIS = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
 
 def _lote_valido(lote):
     return bool(re.fullmatch(r"[A-Za-z0-9]{6,40}", lote or ""))
@@ -386,6 +407,37 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
             return True
         return alvo in build.ARQUIVOS_DO_SITE
 
+    def _e_local(self):
+        """So quem esta no proprio computador onde o servidor roda."""
+        ip = (self.client_address[0] if self.client_address else "") or ""
+        return ip in ENDERECOS_LOCAIS or ip.startswith("127.")
+
+    def _autorizado(self):
+        """Deste computador entra direto. Da rede, so com o codigo que
+        aparece na janela do servidor."""
+        if self._e_local():
+            return True
+        enviado = (self.headers.get(CABECALHO_TOKEN) or "").strip().upper()
+        # compare_digest no lugar de == : o tempo da comparacao nao
+        # entrega quantas letras do codigo ja estao certas
+        return secrets.compare_digest(enviado.encode("utf-8", "replace"),
+                                      TOKEN.encode("ascii"))
+
+    def _negar(self, tamanho=0):
+        """401 com recado claro. Antes de responder, le e joga fora o
+        corpo do envio: sem isso o celular ve "falha de conexao" no meio
+        do upload em vez da mensagem do codigo."""
+        falta = min(max(tamanho, 0), TAMANHO_MAXIMO)
+        while falta > 0:
+            pedaco = self.rfile.read(min(1 << 20, falta))
+            if not pedaco:
+                break
+            falta -= len(pedaco)
+        self.close_connection = True
+        self._json(401, {"ok": False, "erro": "Este aparelho precisa de acesso. Digite "
+                                              "no app os 8 caracteres que aparecem na "
+                                              "janela do servidor."})
+
     def _json(self, status, obj):
         corpo = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -401,6 +453,13 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
         lote = (q.get("lote") or [""])[0]
         if rota not in ("base/receber", "base/conferir", "base/aplicar"):
             self.send_error(404, "Nao disponivel")
+            return
+        if not self._autorizado():
+            try:
+                tamanho = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                tamanho = 0
+            self._negar(tamanho)
             return
         if not _lote_valido(lote):
             self._json(400, {"ok": False, "erro": "Envio invalido."})
@@ -439,6 +498,9 @@ class Servidor(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if urllib.parse.urlparse(self.path).path.strip("/") == "base/status":
+            if not self._autorizado():
+                self._negar()
+                return
             self._json(200, {"ok": True, "arquivos": atuais_na_pasta(),
                              "github": ENVIAR_PARA_O_GITHUB and os.path.isdir(os.path.join(RAIZ, ".git"))})
             return
@@ -499,6 +561,16 @@ def principal():
     if ip:
         print("  No celular:        http://%s:%d" % (ip, porta))
         print("                     (celular no mesmo wi-fi)")
+    print("")
+    moldura = "  CODIGO PARA O CELULAR:  %s  " % TOKEN
+    print("  +" + "-" * len(moldura) + "+")
+    print("  |" + moldura + "|")
+    print("  +" + "-" * len(moldura) + "+")
+    print("  Digite este codigo no app, uma vez, para mandar")
+    print("  planilha pelo celular. Neste computador nao precisa.")
+    print("  Ele nao esconde a base: ver o app continua aberto a")
+    print("  quem abrir o endereco. O codigo muda quando o")
+    print("  servidor reabre.")
     print("")
     print("  Troque as planilhas na pasta 'dados' e a pagina")
     print("  se atualiza sozinha. Ctrl+C para parar.")

@@ -86,7 +86,8 @@ button{cursor:pointer}
 .brand span{color:var(--steel-muted); font-weight:400; font-size:13px}
 .iconbtn{
   background:transparent; border:1px solid rgba(255,255,255,.16); border-radius:8px;
-  width:34px; height:34px; display:grid; place-items:center; color:var(--steel-muted); flex:none;
+  /* A07: 44x44. Chao de fabrica, mao com luva: alvo de toque minimo. */
+  width:44px; height:44px; display:grid; place-items:center; color:var(--steel-muted); flex:none;
   transition:border-color .12s, color .12s;
 }
 .iconbtn:hover{color:var(--steel-ink); border-color:rgba(255,255,255,.42)}
@@ -94,7 +95,7 @@ button{cursor:pointer}
 .searchwrap{position:relative; display:flex; align-items:center}
 .searchwrap > svg{position:absolute; left:12px; color:var(--steel-muted); pointer-events:none}
 #q{
-  width:100%; padding:11px 40px 11px 38px; border:1px solid rgba(255,255,255,.14);
+  width:100%; padding:11px 50px 11px 38px; border:1px solid rgba(255,255,255,.14);
   background:rgba(255,255,255,.07); color:var(--steel-ink); border-radius:9px;
   font-size:16px; font-weight:500; transition:border-color .12s, background .12s;
 }
@@ -103,7 +104,8 @@ button{cursor:pointer}
 #q::-webkit-search-cancel-button,#q::-webkit-search-decoration{-webkit-appearance:none; appearance:none}
 #clearq{
   position:absolute; right:6px; border:none; background:none; color:var(--steel-muted);
-  width:30px; height:30px; border-radius:6px; display:none; place-items:center; font-size:15px;
+  /* A07: 44x44. So aparece com texto na busca, mas ai aparece o tempo todo. */
+  width:44px; height:44px; border-radius:6px; display:none; place-items:center; font-size:15px;
 }
 #clearq.on{display:grid}
 #clearq:hover{color:var(--steel-ink)}
@@ -112,7 +114,9 @@ button{cursor:pointer}
 .filters::-webkit-scrollbar{display:none}
 .filters .chip{
   border:1px solid rgba(255,255,255,.18); background:transparent; color:var(--steel-muted);
-  padding:5px 11px; border-radius:7px; font-size:12.5px; font-weight:600; white-space:nowrap;
+  /* A07: min-height 44. O texto continua do mesmo tamanho; so o alvo cresce. */
+  padding:5px 11px; min-height:44px; display:inline-flex; align-items:center; justify-content:center;
+  border-radius:7px; font-size:12.5px; font-weight:600; white-space:nowrap;
   flex:none; font-family:var(--mono); letter-spacing:.01em; transition:all .12s;
 }
 .filters .chip:hover{border-color:rgba(255,255,255,.4); color:var(--steel-ink)}
@@ -283,7 +287,9 @@ main{padding:14px 14px 92px}
 .ruas::-webkit-scrollbar{display:none}
 .rua{
   flex:none; border:1px solid var(--line); background:var(--surface); border-radius:7px;
-  padding:7px 10px; font-family:var(--mono); font-weight:600; font-size:12.5px;
+  /* A07: min-height 44. A tira continua rolando dentro dela mesma. */
+  padding:7px 10px; min-height:44px; display:inline-flex; align-items:center; justify-content:center;
+  font-family:var(--mono); font-weight:600; font-size:12.5px;
   letter-spacing:.03em; transition:all .12s;
 }
 .rua:hover{border-color:var(--line-2)}
@@ -296,16 +302,21 @@ main{padding:14px 14px 92px}
   background:var(--bg); padding:8px 2px 10px; border-bottom:1px solid var(--line);
 }
 .selall{display:flex; align-items:center; gap:9px; font-size:13.5px; font-weight:600; color:var(--ink);
-  cursor:pointer; user-select:none}
+  cursor:pointer; user-select:none;
+  /* A07: o alvo de toque e o rotulo inteiro, nao so a caixinha. */
+  min-height:44px}
 .selall i{font-style:normal; color:var(--muted); font-weight:500; font-family:var(--mono); font-size:12px}
-.selall input,.marca input{width:21px; height:21px; accent-color:var(--act); cursor:pointer; margin:0}
-.barra-sel .acoes{margin-left:auto; display:flex; align-items:center; gap:8px}
+.selall input,.marca input{width:26px; height:26px; accent-color:var(--act); cursor:pointer; margin:0}
+.barra-sel .acoes{margin-left:auto; display:flex; align-items:center; gap:8px;
+  /* em 360px os tres botoes nao cabiam na mesma linha e o corpo da pagina ficava
+     com 363px de largura (3px de rolagem horizontal). Deixa quebrar linha. */
+  flex-wrap:wrap; justify-content:flex-end}
 .barra-sel .nsel{font-size:12.5px; font-weight:700; color:var(--act)}
-.btn.mini{flex:none; padding:8px 14px; font-size:13px}
+.btn.mini{flex:none; padding:8px 14px; min-height:44px; font-size:13px}   /* A07: eram 36,8px */
 .dica-sel{margin-left:auto; font-size:12px; color:var(--muted)}
 .linha-sel{display:flex; gap:7px; align-items:stretch}
 .linha-sel .card{flex:1; min-width:0}
-.marca{flex:none; width:42px; display:grid; place-items:center; border-radius:10px; cursor:pointer;
+.marca{flex:none; width:44px; min-height:44px; display:grid; place-items:center; border-radius:10px; cursor:pointer;
   background:var(--surface); border:1px solid var(--line); transition:background .12s, border-color .12s}
 .marca:hover{border-color:var(--act)}
 .marca.vazia{background:transparent; border-color:transparent; cursor:default}
@@ -333,7 +344,8 @@ main{padding:14px 14px 92px}
 .locgroup > h3 .dir{display:flex; align-items:center; gap:9px}
 .imp1{
   border:1px solid rgba(255,255,255,.2); background:transparent; color:var(--steel-muted);
-  border-radius:6px; width:30px; height:27px; display:grid; place-items:center; padding:0;
+  /* A07: era 30x27, o segundo pior alvo da tela. */
+  border-radius:6px; width:44px; height:44px; display:grid; place-items:center; padding:0;
   transition:color .12s, border-color .12s;
 }
 .imp1:hover{color:var(--loc); border-color:var(--loc)}
@@ -348,8 +360,8 @@ main{padding:14px 14px 92px}
 .inv-op{display:flex; align-items:center; gap:14px; margin-bottom:12px; flex-wrap:wrap}
 .inv-op .btn{flex:1 1 220px}
 .inv-op label{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted);
-  font-weight:600; cursor:pointer; user-select:none}
-.inv-op input{width:19px; height:19px; accent-color:var(--act); cursor:pointer}
+  font-weight:600; cursor:pointer; user-select:none; min-height:44px}   /* A07 */
+.inv-op input{width:24px; height:24px; accent-color:var(--act); cursor:pointer}
 .dica{font-size:12.5px; color:var(--muted); margin:-4px 2px 12px; line-height:1.45}
 .locgroup.semloc > h3{background:var(--alert-soft); color:var(--alert); border-left-color:var(--alert)}
 .locgroup.semloc > h3 span{color:var(--alert)}
@@ -374,19 +386,45 @@ main{padding:14px 14px 92px}
 }
 .sep .info{flex:1; min-width:0}
 .sep .l3{margin-top:3px}
-.sep .chk{width:21px; height:21px; flex:none; margin-top:3px; accent-color:var(--act)}
-.sep .x{border:none; background:none; color:var(--muted); font-size:16px; line-height:1; padding:3px 4px; border-radius:5px}
+/* R-1: a tela que o almoxarife usa de luva andando pelo galpao. Os dois
+   controles da linha de separacao tinham 21x21 e 21,4x22 e se repetem uma vez
+   por item (3.704 itens = 3.704 de cada). Agora o ALVO tem 44x44; o desenho
+   visivel continua pequeno, entao a lista nao muda de cara.
+   A caixinha e desenhada a mao (appearance:none) de proposito: inflar o
+   <input> nativo para 44px deixaria um quadradao na tela, e embrulhar num
+   <label> daria o mesmo alvo com um elemento a mais por item - 3.704 nos a
+   mais no DOM de uma tela que ja e a mais pesada do app. */
+.sep .chk{
+  -webkit-appearance:none; appearance:none;
+  width:44px; height:44px; flex:none; padding:0; border:0; background:transparent;
+  margin:-8px -8px 0 -8px; display:grid; place-items:center; cursor:pointer;
+}
+.sep .chk::before{
+  content:''; width:26px; height:26px; box-sizing:border-box; border-radius:6px;
+  border:2px solid var(--line-2); background:var(--surface-2);
+}
+.sep .chk:checked::before{
+  border-color:var(--act);
+  background:var(--act) center/15px 15px no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.6 8.4 6.3 12 13.4 4.2'/%3E%3C/svg%3E");
+}
+.sep .chk:focus-visible{outline:2px solid var(--act); outline-offset:-7px; border-radius:11px}
+.sep .x{
+  border:none; background:none; color:var(--muted); font-size:16px; line-height:1;
+  width:44px; height:44px; flex:none; padding:0; margin:-8px -8px 0 0;
+  display:grid; place-items:center; border-radius:8px;
+}
 .sep .x:hover{color:var(--alert); background:var(--alert-soft)}
 .sep.done{border-left-color:var(--line-2)}
 .sep.done .info{opacity:.42}
 .sep.done .desc{text-decoration:line-through}
-.qtyin{
-  width:72px; padding:7px; border:1px solid var(--line-2); border-radius:7px;
+.qtyin{   /* R-1: tinha 72x39,2 */
+  width:72px; min-height:44px; padding:7px; border:1px solid var(--line-2); border-radius:7px;
   background:var(--surface-2); font-family:var(--mono); font-weight:600; text-align:center; font-size:16px;
 }
 .qtyin:focus{border-color:var(--act); outline:none}
-.obsin{
-  display:block; width:100%; margin-top:9px; padding:9px 11px;
+.obsin{   /* R-1: tinha 233,6x41,6 */
+  display:block; width:100%; min-height:44px; margin-top:9px; padding:9px 11px;
   border:1px solid var(--line); border-radius:7px; background:var(--surface-2);
   color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.35;
 }
@@ -669,7 +707,9 @@ main{padding:14px 14px 92px}
 .att-lista li + li{border-top:1px solid var(--line)}
 .att-nome{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600}
 .att-tam{color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums}
-.att-tirar{border:0; background:transparent; color:var(--muted); font-size:18px; line-height:1; padding:2px 6px; border-radius:6px}
+/* R-2: tinha 23,9x22 e fica na janela de enviar planilha - mesmo cenario de luva. */
+.att-tirar{border:0; background:transparent; color:var(--muted); font-size:18px; line-height:1;
+  width:44px; height:44px; flex:none; padding:0; display:grid; place-items:center; border-radius:6px}
 .att-tirar:hover{background:var(--surface-2); color:var(--alert)}
 .att-dest{border:0; margin:0; padding:0; display:flex; flex-direction:column; gap:8px}
 .att-dest legend{font-size:12px; font-weight:700; color:var(--muted); margin-bottom:6px; text-transform:uppercase; letter-spacing:.06em}
@@ -681,12 +721,19 @@ main{padding:14px 14px 92px}
 .att-dest small{display:block; color:var(--muted); font-size:12.5px; line-height:1.4}
 .att-token{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; font-size:13px}
 .att-token p{margin:0}
-.att-token input{padding:10px 12px; border:1px solid var(--line-2); border-radius:9px; background:var(--surface-2); color:var(--ink);
-  font-family:var(--mono); font-size:14px}
+.att-token input{padding:10px 12px; min-height:44px; border:1px solid var(--line-2); border-radius:9px; background:var(--surface-2); color:var(--ink);
+  font-family:var(--mono); font-size:14px}   /* A07 */
 .att-token ol{margin:8px 0 0; padding-left:18px; line-height:1.5}
 .att-token a{color:var(--act)}
+/* A07: os "triangulinhos" de abrir/fechar da janela de enviar planilhas tambem
+   sao alvo de toque (tinham 19px de altura). */
+.att-atual summary,.att-token summary{min-height:44px; display:flex; align-items:center}
 .att-token-ok{margin:0; font-size:13px; color:var(--muted)}
-.att-link{border:0; background:none; color:var(--act); text-decoration:underline; padding:0; font-size:13px; cursor:pointer}
+/* R-2: tinha 18,8px de altura. Continua inline no meio do paragrafo
+   (inline-flex), so que com 44px de alvo. */
+.att-link{border:0; background:none; color:var(--act); text-decoration:underline; padding:0 2px;
+  font-size:13px; cursor:pointer; display:inline-flex; align-items:center; min-height:44px;
+  vertical-align:middle}
 .att-acoes{display:flex; gap:10px; justify-content:flex-end}
 .att-acoes .btn{flex:0 1 auto; min-width:140px}
 .att-erro{margin:0; background:var(--alert-soft); color:var(--alert); border:1px solid var(--alert); border-radius:10px; padding:10px 12px; font-size:13.5px}
@@ -720,11 +767,11 @@ main{padding:14px 14px 92px}
 .etq-previa{background:#fff; border:1px dashed var(--line-2); border-radius:6px; overflow:hidden}
 .etq-campos{display:flex; flex-direction:column; gap:10px}
 .etq-campos label{display:flex; flex-direction:column; gap:4px; font-size:12.5px; font-weight:600; color:var(--muted)}
-.etq-campos input{padding:9px 11px; border:1px solid var(--line-2); border-radius:9px; background:var(--surface); color:var(--ink);
-  font:inherit; font-size:15px; font-weight:500}
+.etq-campos input{padding:9px 11px; min-height:44px; border:1px solid var(--line-2); border-radius:9px; background:var(--surface); color:var(--ink);
+  font:inherit; font-size:15px; font-weight:500}   /* A07 */
 .etq-cop{display:flex; align-items:center; gap:6px; font-size:12px; color:var(--muted); flex:none}
-.etq-cop input{width:62px; padding:6px 8px; border:1px solid var(--line-2); border-radius:7px; background:var(--surface);
-  color:var(--ink); font:inherit; font-size:14px; text-align:right}
+.etq-cop input{width:62px; min-height:44px; padding:6px 8px; border:1px solid var(--line-2); border-radius:7px; background:var(--surface);
+  color:var(--ink); font:inherit; font-size:14px; text-align:right}   /* A07: era 34px de altura */
 .etq-ajuda{margin:8px 0 0; padding-left:18px; line-height:1.5}
 .btn.etq-botao{width:100%; margin-bottom:10px}
 @media print{
@@ -825,9 +872,29 @@ main{padding:14px 14px 92px}
 
 <script type="application/json" id="dados">__DADOS__</script>
 <script>
+/* Rede de seguranca do carregamento.
+   Sem isto, qualquer erro na leitura da base deixa o esqueleto "Carregando a base..."
+   para sempre na tela e o usuario nao sabe que deu errado. */
+function falhaAoCarregar(detalhe){
+  if(window.__appPronto || falhaAoCarregar.mostrada) return;   /* ja carregou: erro depois disso nao apaga a tela */
+  falhaAoCarregar.mostrada = true;
+  var cx = document.getElementById('count'), li = document.getElementById('lista');
+  if(cx) cx.innerHTML = '<span>N\u00e3o carregou</span>';
+  if(li) li.innerHTML = '<p class="empty"><b>N\u00e3o consegui carregar a base.</b><br>' +
+    'Recarregue a p\u00e1gina; se continuar, avise o Kaique.' +
+    (detalhe ? '<br><small>' + String(detalhe).replace(/[<>&]/g, ' ') + '</small>' : '') + '</p>';
+}
+window.onerror = function(msg, arq, lin, col, erro){ falhaAoCarregar((erro && erro.message) || msg); };
+window.addEventListener('unhandledrejection', function(e){
+  falhaAoCarregar((e.reason && e.reason.message) || e.reason);
+});
+</script>
+<script>
 (function(){
 "use strict";
-var D = JSON.parse(document.getElementById('dados').textContent);
+var D;
+try { D = JSON.parse(document.getElementById('dados').textContent); }
+catch(erroBase){ falhaAoCarregar(erroBase && erroBase.message); throw erroBase; }
 var FIL = D.filiais, DESCS = D.descs;
 var EPOCH = Date.UTC(2000,0,1), HOJE = Math.floor((Date.now()-EPOCH)/864e5);
 var SEMSB2 = D.semSB2 || [];
@@ -2226,7 +2293,16 @@ var carimbo = 'base de ' + D.gerado.split('-').reverse().join('/') +
 document.getElementById('dtger').textContent = '· ' + carimbo;
 document.getElementById('rodape').textContent = carimbo;
 function medirTopo(){
-  document.documentElement.style.setProperty('--top-h', document.querySelector('.top').offsetHeight+'px');
+  /* F-03: puramente cosmetica. So acerta a variavel de CSS --top-h, que e a
+     altura do topo grudado. Ela e chamada de varios lugares, inclusive de dentro
+     do renderFiltros() (que roda dentro do try que libera o __appPronto), entao
+     nao basta tirar a chamada do fim de dentro do try: se ela estourar la, ela
+     derruba a montagem inteira e o app apaga uma lista que ja estava pronta na
+     tela. Uma margem errada no topo nao vale uma tela em branco: o erro morre
+     aqui dentro. */
+  try{
+    document.documentElement.style.setProperty('--top-h', document.querySelector('.top').offsetHeight+'px');
+  }catch(e){ console.warn('medirTopo falhou; --top-h fica no valor de reserva do CSS.', e); }
 }
 window.addEventListener('resize', medirTopo);
 
@@ -2298,6 +2374,13 @@ function etiquetaHTML(it, dataTxt){
 }
 
 function abrirEtiquetas(itens){
+  /* F-02: aqui NAO ha confirmacao nenhuma, de proposito.
+     Abrir a janela nao imprime nada e nao gasta etiqueta: ela monta UMA etiqueta de
+     amostra mais uma lista de uma linha por item. Medido em CPU 4x mais lenta:
+     403 itens = 296 ms, 112 itens = 163 ms. Buscas normais do almoxarifado
+     (parafuso = 112, rolamento = 138, luva = 163) caiam no limiar antigo de 100 e
+     pediam confirmacao varias vezes por dia a toa. A confirmacao que vale e a de
+     imprimir, logo abaixo, porque aquela sai em papel. */
   ETQ.itens = itens.filter(Boolean); ETQ.copias = {};
   ETQ.itens.forEach(function(it){ ETQ.copias[it.id] = 1; });
   etqJanela.hidden = false; document.body.classList.add('locked');
@@ -2344,6 +2427,10 @@ function etqAjustarPrevia(){
 
 function imprimirEtiquetas(){
   var dataTxt = etqData(), h = '';
+  var totalEtq = ETQ.itens.reduce(function(s, it){ return s + (ETQ.copias[it.id] || 0); }, 0);
+  /* Este limiar fica: daqui sai papel na Zebra, uma etiqueta por pagina. */
+  if(totalEtq > 200 && !confirm('Isto manda ' + totalEtq.toLocaleString('pt-BR') +
+     ' etiquetas para a Zebra, uma por página. Continuar?')) return;
   ETQ.itens.forEach(function(it){ for(var n = 0; n < (ETQ.copias[it.id] || 0); n++) h += etiquetaHTML(it, dataTxt); });
   if(!h) return;
   document.getElementById('area-impressao').innerHTML = h;
@@ -2390,7 +2477,37 @@ var ATT_TIPOS = {SB2: 'Saldo físico', SBF: 'Saldo por endereço', SDA: 'A ender
 var ATT_LEITOR = {src: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
                   integridade: 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'};
 var ATT = {arqs: [], destino: '', servidor: null, repo: null, plano: null, lote: '', etapa: 'escolher',
-           msg: '', resultado: null, buffers: {}, listaRepo: null};
+           msg: '', resultado: null, buffers: {}, listaRepo: null, precisaToken: false};
+
+/* ---------- codigo de acesso do computador do servidor ----------
+   O servidor.py pede um codigo de 8 letras de quem entra pela rede (o celular no
+   wi-fi da fabrica). De dentro do proprio computador do servidor ele nao pede
+   nada, mas o app manda o cabecalho SEMPRE que tiver codigo guardado: la ele e
+   simplesmente ignorado, e assim o app nao precisa saber onde esta rodando.
+   O codigo vai so no cabecalho X-Token-Base, NUNCA na URL: query string fica no
+   historico do navegador e no log do servidor. */
+var TOKEN_BASE_CHAVE = 'tokenBase';
+function tokenBase(){ try{ return (localStorage.getItem(TOKEN_BASE_CHAVE) || '').trim(); }catch(e){ return ''; } }
+function tokenBaseGuardar(v){ try{ localStorage.setItem(TOKEN_BASE_CHAVE, v); }catch(e){} }
+function tokenBaseEsquecer(){ try{ localStorage.removeItem(TOKEN_BASE_CHAVE); }catch(e){} }
+function cabecalhoBase(){
+  var t = tokenBase();
+  return t ? {'X-Token-Base': t} : {};
+}
+/* 401: o codigo guardado nao serve mais (o servidor reabriu e sorteou outro, ou
+   foi digitado errado). Joga fora e pede de novo, com o texto do proprio servidor. */
+function erroDeToken(texto){
+  tokenBaseEsquecer();
+  ATT.precisaToken = true;
+  /* R-3: o texto que o servidor manda no 401 e ASCII puro (a mesma string serve
+     a janela do Windows), entao quem escreve a frase que aparece na tela e o
+     app, com os acentos certos e com a palavra "codigo" - nunca "token". O
+     texto do servidor so entra se alguem passar um aqui. */
+  var e = new Error(texto || 'Este aparelho precisa do c\u00f3digo do servidor. ' +
+    'Ele aparece na janela do servidor, no computador.');
+  e.tokenBase = true;
+  return e;
+}
 var attJanela = document.getElementById('att'), attCorpo = document.getElementById('att-corpo');
 
 function attRepo(){
@@ -2417,7 +2534,15 @@ function attAbrir(){
   ATT.repo = attRepo();
   attRender();
   if(location.protocol.indexOf('http') === 0){
-    fetch('base/status', {cache: 'no-store'}).then(function(r){ return r.ok ? r.json() : null; })
+    fetch('base/status', {cache: 'no-store', headers: cabecalhoBase()}).then(function(r){
+      if(r.status === 401){
+        /* o servidor esta ai, so nao conhece este aparelho ainda: a opcao tem de
+           continuar aparecendo, senao nao ha onde digitar o codigo */
+        tokenBaseEsquecer(); ATT.precisaToken = true;
+        return {ok: true, semToken: true, arquivos: [], github: false};
+      }
+      return r.ok ? r.json() : null;
+    })
       .then(function(j){ ATT.servidor = j && j.ok ? j : null; if(!ATT.destino) ATT.destino = ATT.servidor ? 'servidor' : (ATT.repo ? 'github' : ''); attRender(); })
       .catch(function(){ ATT.servidor = null; if(!ATT.destino && ATT.repo) ATT.destino = 'github'; attRender(); });
   }
@@ -2447,7 +2572,9 @@ function attRender(){
     }
     // destino
     var opcoes = [];
-    if(ATT.servidor) opcoes.push(['servidor', 'Computador do servidor', 'Sem senha. O computador monta a base e publica para todos.']);
+    if(ATT.servidor) opcoes.push(['servidor', 'Computador do servidor',
+      (ATT.precisaToken ? 'Pede o c\u00f3digo que aparece na janela do servidor. ' : 'Sem senha. ') +
+      'O computador monta a base e publica para todos.']);
     if(ATT.repo) opcoes.push(['github', 'GitHub', 'De qualquer lugar. Precisa de um token salvo neste aparelho. Todos veem em uns 2 minutos.']);
     if(!opcoes.length){
       h += '<p class="att-aviso">Daqui não dá para enviar: abra o consultor pelo <b>site do GitHub</b> ou pelo ' +
@@ -2458,8 +2585,10 @@ function attRender(){
                '<span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>'; }).join('') + '</fieldset>';
     }
     if(ATT.destino === 'github') h += attBlocoToken();
+    if(ATT.destino === 'servidor' && (ATT.precisaToken || tokenBase())) h += attBlocoTokenBase();
     if(ATT.msg) h += '<p class="att-erro">' + esc(ATT.msg) + '</p>';
-    var pode = ATT.arqs.length && ATT.destino && (ATT.destino !== 'github' || store('gh_token'));
+    var pode = ATT.arqs.length && ATT.destino && (ATT.destino !== 'github' || store('gh_token')) &&
+               (ATT.destino !== 'servidor' || !ATT.precisaToken || tokenBase());
     h += '<div class="att-acoes"><button type="button" class="btn" id="att-conferir"' + (pode ? '' : ' disabled') + '>Conferir</button></div>';
   } else if(e === 'conferindo' || e === 'enviando'){
     h += '<div class="att-andando"><div class="att-roda" aria-hidden="true"></div><p>' + esc(ATT.msg) + '</p></div>';
@@ -2507,6 +2636,18 @@ function attBlocoToken(){
     '<li>Em <b>Repository access</b>, escolha <b>Only select repositories</b> e marque <b>' + esc(ATT.repo ? ATT.repo.nome.split('/')[1] : 'o repositório do consultor') + '</b>.</li>' +
     '<li>Em <b>Permissions</b> → <b>Contents</b>, escolha <b>Read and write</b>.</li>' +
     '<li>Clique em <b>Generate token</b>, copie e cole aqui. Não mande o token para ninguém.</li></ol></details></div>';
+}
+
+function attBlocoTokenBase(){
+  if(tokenBase()) return '<p class="att-token-ok">C\u00f3digo do servidor salvo neste aparelho. ' +
+    '<button type="button" class="att-link" id="att-esquecer-base">Esquecer o c\u00f3digo</button></p>';
+  return '<div class="att-token"><p><b>Este aparelho precisa do c\u00f3digo do servidor</b> (uma vez s\u00f3).</p>' +
+    '<p>\u00c9 o c\u00f3digo de 8 letras e n\u00fameros que aparece dentro de uma moldura na ' +
+    '<b>janela do servidor no computador</b> \u2014 a janela preta que abre com o <b>iniciar.bat</b>. ' +
+    'Ele muda toda vez que o servidor \u00e9 reaberto; quando mudar, o app pede de novo.</p>' +
+    '<input type="text" id="att-token-base" maxlength="8" placeholder="Os 8 caracteres da janela do servidor" ' +
+    'autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text">' +
+    '<button type="button" class="btn ghost" id="att-salvar-token-base">Salvar neste aparelho</button></div>';
 }
 
 /* ---------- ler as planilhas no navegador (caminho do GitHub) ---------- */
@@ -2661,12 +2802,24 @@ async function attAplicarGithub(tentativa){
 
 /* ---------- computador do servidor ---------- */
 async function attPost(rota, corpo){
-  var r = await fetch(rota, {method: 'POST', body: corpo || null, cache: 'no-store'});
+  var r = await fetch(rota, {method: 'POST', body: corpo || null, cache: 'no-store', headers: cabecalhoBase()});
   var j = await r.json().catch(function(){ return {}; });
+  if(r.status === 401) throw erroDeToken();
   if(!r.ok || j.ok === false) throw new Error(attAcentos(j.erro) || ('O servidor respondeu com erro ' + r.status + '.'));
   return j;
 }
+/* Barato e antes de tudo: um GET de nada. Se o codigo nao servir, o 401 chega
+   aqui em vez de chegar depois de o celular empurrar 30 MB pelo wi-fi. */
+async function attStatusBase(){
+  var r = await fetch('base/status', {cache: 'no-store', headers: cabecalhoBase()});
+  var j = await r.json().catch(function(){ return {}; });
+  if(r.status === 401) throw erroDeToken();
+  if(!r.ok) throw new Error('O computador do servidor respondeu com erro ' + r.status + '.');
+  return j;
+}
 async function attConferirServidor(){
+  ATT.msg = 'Conferindo o acesso ao computador do servidor\u2026'; attRender();
+  await attStatusBase();
   ATT.lote = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   for(var i = 0; i < ATT.arqs.length; i++){
     var a = ATT.arqs[i];
@@ -2683,7 +2836,7 @@ async function attConferir(){
   try{
     ATT.plano = ATT.destino === 'servidor' ? await attConferirServidor() : await attConferirGithub();
     ATT.etapa = 'plano';
-  }catch(e){ ATT.etapa = 'erro'; ATT.msg = attMensagem(e); }
+  }catch(e){ ATT.etapa = (e && e.tokenBase) ? 'escolher' : 'erro'; ATT.msg = attMensagem(e); }
   attRender();
 }
 function attMensagem(e){
@@ -2703,7 +2856,7 @@ async function attConfirmar(){
       ATT.resultado = await attAplicarGithub(false);
     }
     ATT.etapa = 'pronto'; ATT.arqs = []; ATT.buffers = {};
-  }catch(e){ ATT.etapa = 'erro'; ATT.msg = attMensagem(e); }
+  }catch(e){ ATT.etapa = (e && e.tokenBase) ? 'escolher' : 'erro'; ATT.msg = attMensagem(e); }
   attRender();
 }
 
@@ -2731,6 +2884,15 @@ attCorpo.addEventListener('click', function(e){
   else if(t.id === 'att-voltar'){ ATT.etapa = 'escolher'; ATT.msg = ''; attRender(); }
   else if(t.id === 'att-ok') attFechar();
   else if(t.id === 'att-esquecer'){ store('gh_token', null); try{ localStorage.removeItem('estq_gh_token'); }catch(x){} attRender(); }
+  else if(t.id === 'att-esquecer-base'){ tokenBaseEsquecer(); ATT.precisaToken = true; ATT.msg = ''; attRender(); }
+  else if(t.id === 'att-salvar-token-base'){
+    var vb = (document.getElementById('att-token-base').value || '').trim().toUpperCase();
+    if(!/^[A-Z0-9]{8}$/.test(vb)){
+      ATT.msg = 'O c\u00f3digo tem 8 letras e n\u00fameros, igual ao da moldura na janela do servidor.';
+      attRender(); return;
+    }
+    tokenBaseGuardar(vb); ATT.msg = ''; attRender();
+  }
   else if(t.id === 'att-salvar-token'){
     var v = (document.getElementById('att-token').value || '').trim();
     if(!/^(github_pat_|ghp_)\w{20,}$/.test(v)){ ATT.msg = 'Isso não parece um token do GitHub (começa com github_pat_).'; attRender(); return; }
@@ -2786,7 +2948,12 @@ attCorpo.addEventListener('drop', function(e){
   window.addEventListener('appinstalled', function(){ caixa.hidden = true; avisar('Consultor instalado neste aparelho'); });
 })();
 
-renderFiltros(); badge(); render(); medirTopo();
+try { renderFiltros(); badge(); render(); window.__appPronto = true; }
+catch(erroMontagem){ falhaAoCarregar(erroMontagem && erroMontagem.message); throw erroMontagem; }
+/* F-03: fora do try de cima de proposito. A propria medirTopo() ja engole o
+   erro dela (veja o comentario na funcao); aqui ela fica fora so para deixar
+   explicito que ela nao faz parte do que define o app como pronto. */
+medirTopo();
 setTimeout(zeradosEmSegundoPlano, 60);
 })();
 </script>
