@@ -964,14 +964,29 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         sda["_ori"] = sda["Qtd Original"].apply(numero)
         sda["_dia"] = sda["Data"].apply(dia) if "Data" in sda.columns else 0
 
-        # a mesma linha repetida por inteiro e colagem duplicada, nao duas linhas da nota
+        # Linha repetida por inteiro pode ser colagem duplicada OU duas linhas iguais da
+        # mesma nota. Quem desempata e o saldo fisico: se a "Qtd.a Endere" do produto bate
+        # com a soma de TODAS as linhas, as repetidas sao de verdade e ficam.
         chave_sda = ["F", "P", "A", "_doc", "_saldo", "_ori", "_dia"]
-        repetidas = sda.duplicated(subset=chave_sda, keep="first").sum()
-        if repetidas:
-            sda = sda[~sda.duplicated(subset=chave_sda, keep="first")]
+        a_enderecar = {}
+        if sb2 is not None and not sb2.empty and "Qtd.a Endere" in sb2.columns:
+            for f, p, a, v in zip(sb2["F"], sb2["P"], sb2["A"], sb2["Qtd.a Endere"]):
+                a_enderecar[(f, p, a)] = numero(v)
+        bruto = sda[sda["_saldo"] > 0].groupby(["F", "P", "A"])["_saldo"].sum().to_dict()
+        reais = set(k for k, v in bruto.items() if k in a_enderecar and abs(a_enderecar[k] - v) < 0.001)
+        repetida = sda.duplicated(subset=chave_sda, keep="first")
+        de_verdade = pd.Series([k in reais for k in zip(sda["F"], sda["P"], sda["A"])], index=sda.index, dtype=bool)
+        fora = repetida & ~de_verdade
+        if fora.any():
+            sda = sda[~fora]
             AVISOS.append(
                 "%d linhas repetidas por inteiro nos pendentes foram descartadas.\n"
-                "  Parece a mesma lista colada duas vezes. Confira a exportacao." % repetidas)
+                "  Parece a mesma lista colada duas vezes. Confira a exportacao." % fora.sum())
+        mantidas = int((repetida & de_verdade).sum())
+        if mantidas:
+            AVISOS.append(
+                "%d linha(s) repetida(s) nos pendentes foram MANTIDAS: o saldo fisico confirma\n"
+                "  que a nota tem mesmo duas linhas iguais." % mantidas)
 
         for _, r in sda.iterrows():
             if r["_saldo"] <= 0:

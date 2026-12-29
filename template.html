@@ -296,6 +296,10 @@ main{padding:14px 14px 92px}
 .rua[aria-pressed="true"]{background:var(--steel); border-color:var(--steel); color:var(--loc)}
 .rua i{font-style:normal; font-weight:400; color:var(--muted); font-size:11px; margin-left:5px}
 .rua.txt{font-family:var(--sans); letter-spacing:0}
+select.rua{color:var(--ink); cursor:pointer; max-width:100%}
+select.rua.on{background:var(--steel); border-color:var(--steel); color:var(--loc)}
+select.rua option{background:var(--surface); color:var(--ink)}
+.mov-velha{margin:0 0 12px}
 /* selecao de produtos para separar */
 .barra-sel{
   position:sticky; top:var(--top-h,0px); z-index:20; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
@@ -899,7 +903,9 @@ var D;
 try { D = JSON.parse(document.getElementById('dados').textContent); }
 catch(erroBase){ falhaAoCarregar(erroBase && erroBase.message); throw erroBase; }
 var FIL = D.filiais, DESCS = D.descs;
-var EPOCH = Date.UTC(2000,0,1), HOJE = Math.floor((Date.now()-EPOCH)/864e5);
+var EPOCH = Date.UTC(2000,0,1), HOJE = diaDeHoje();
+/* O dia no horário do aparelho. Em UTC o dia virava às 21h e "ontem" aparecia como "há 2 dias". */
+function diaDeHoje(){ var d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH)/864e5); }
 var SEMSB2 = D.semSB2 || [];
 var SEM_CUSTOS = D.semCustos === true;
 function semSaldoFisico(f){ return SEMSB2.indexOf(FIL[f])>=0; }
@@ -954,7 +960,8 @@ function addItem(f, c, d, rows){
   ends.sort(function(a,b){ return b.q-a.q; });
   var it={ id:ID++, f:f, c:c, d:d, rows:rows, saldo:saldo, emp:emp, disp:saldo-emp, valor:valor,
     prev:prev, aend:aend, ultS:ultS, ultM:ultM, ends:ends, somaEnd:somaEnd, arms:arms,
-    div: ends.length>0 && Math.abs(somaEnd-saldo)>0.001 && SEMSB2.indexOf(FIL[f])<0,
+    // o que ainda está a endereçar explica a diferença: não é divergência
+    div: ends.length>0 && Math.abs(somaEnd+aend-saldo)>0.001 && SEMSB2.indexOf(FIL[f])<0,
     semEnd: saldo>0 && ends.length===0,
     idx: c+' '+norm(d) };
   ITENS.push(it);
@@ -1041,8 +1048,19 @@ var RUAKEYS = Object.keys(RUAS).sort(function(a,b){
 /* ---------- estado ---------- */
 var S = {
   tab:'prod', q:'', fil: store('fil') || '', comSaldo: store('comSaldo')!==false,
-  sel:null, rua:null, ctrl:null, selec:{}, invDia:null, invTipo:null, cega:false, invModo:'rotativo', invOrdem:'endereco', invArm:'', invFils:null, fils:null, sep: store('sep') || []
+  sel:null, rua:null, ctrl:null, selec:{}, invDia:null, invTipo:null, cega:false, invModo:'rotativo', invOrdem:'endereco', invArm:'', invFils:null, fils:null, sep: lerSep()
 };
+/* A lista de separação fica salva com o CÓDIGO da filial (fc). Só a posição (f) não serve:
+   se entrar ou sair uma filial da base, a posição passa a apontar para outra. */
+function lerSep(){
+  var l = store('sep');
+  if(!Array.isArray(l)) return [];
+  l.forEach(function(s){
+    if(s.fc === undefined) s.fc = FIL[s.f];          // lista salva pela versão antiga
+    s.f = FIL.indexOf(s.fc);                         // -1: a filial não está nesta base
+  });
+  return l;
+}
 
 /* ---------- filtros ---------- */
 var elFiltros = document.getElementById('filtros');
@@ -1059,7 +1077,7 @@ function filTexto(){
   return !m.length ? 'Todas as filiais' : (m.length > 1 ? 'Filiais ' : 'Filial ') + m.join(', ');
 }
 function renderFiltros(){
-  if(S.tab === 'inv'){ elFiltros.innerHTML = ''; medirTopo(); return; }   // no Inventário a escolha é na própria aba
+  if(S.tab === 'inv' || S.tab === 'sep'){ elFiltros.innerHTML = ''; medirTopo(); return; }   // no Inventário a escolha é na própria aba; a Separação mostra a lista inteira
   var marc = multiFil() ? filsMarcadas() : S.fil ? [S.fil] : [];
   var h = '<button class="chip" data-f="" aria-pressed="'+(marc.length?'false':'true')+'">Todas as filiais</button>';
   FIL.forEach(function(f){
@@ -1165,6 +1183,7 @@ function cardHTML(it){
   }
   var flags = '';
   if(it.div) flags += '<span class="flag">divergência</span>';
+  else if(it.aend>0) flags += '<span class="flag ok">'+nq(it.aend)+' a endereçar</span>';
   if(it.emp>0) flags += '<span class="flag">'+nq(it.emp)+' empenhado</span>';
   var estado = it.saldo<=0 ? ' zero' : (it.semEnd || it.div ? ' aviso' : '');
   return '<button class="card'+estado+'" data-id="'+it.id+'">'+
@@ -1179,7 +1198,7 @@ function cardHTML(it){
 /* ---------- detalhe ---------- */
 var panel = document.getElementById('panel'), pbody = document.getElementById('pbody'), ptitle = document.getElementById('ptitle');
 function abrir(id){
-  var it = ITENS[id]; S.sel = it;
+  var it = ITENS[id]; S.sel = it; HOJE = diaDeHoje();
   ptitle.innerHTML = esc(it.d) + '<span class="code">'+it.c+' · filial '+FIL[it.f]+'</span>';
   var h = '';
   if(semSaldoFisico(it.f)){
@@ -1208,9 +1227,11 @@ function abrir(id){
            '<span class="qn">'+nq(e.q)+'</span></div>';
     });
     if(it.div){
-      var dif = it.somaEnd - it.saldo;
-      h += '<div class="locrow"><em>Endereços somam '+nq(it.somaEnd)+' e o saldo físico é '+nq(it.saldo)+
-           ' ('+(dif>0?'+':'')+nq(dif)+'). Confira antes de separar.</em></div>';
+      var dif = it.somaEnd + it.aend - it.saldo;
+      h += '<div class="locrow"><em>Endereços somam '+nq(it.somaEnd)+(it.aend>0 ? ', mais '+nq(it.aend)+' a endereçar,' : '')+
+           ' e o saldo físico é '+nq(it.saldo)+' ('+(dif>0?'+':'')+nq(dif)+'). Confira antes de separar.</em></div>';
+    } else if(it.aend>0){
+      h += '<div class="locrow"><span class="arm">ainda a endereçar</span><span class="qn">'+nq(it.aend)+'</span></div>';
     }
     h += '</div>';
   } else if(it.saldo>0 && it.naoCtrl){
@@ -1284,7 +1305,7 @@ document.addEventListener('keydown', function(e){
 function addSep(it){
   var ex = S.sep.filter(function(s){ return s.f===it.f && s.c===it.c; })[0];
   if(ex){ ex.qtd = (+ex.qtd||0)+1; }
-  else S.sep.push({f:it.f, c:it.c, qtd:1, ok:false});
+  else S.sep.push({f:it.f, fc:FIL[it.f], c:it.c, qtd:1, ok:false});
   store('sep', S.sep); badge();
   var b = document.getElementById('addsep');
   if(b){ b.textContent='Na lista ✓'; setTimeout(function(){ b.textContent='Separar'; }, 1400); }
@@ -1346,6 +1367,7 @@ function progressivo(alvo, partes, primeiro, passo, montar){
 /* ---------- render ---------- */
 var lista = document.getElementById('lista'), cont = document.getElementById('count'), main = document.getElementById('main');
 function render(){
+  HOJE = diaDeHoje();   // app aberto de um dia para o outro
   pararProgressivo();
   main.classList.toggle('single', S.tab!=='prod');
   document.getElementById('sw').style.display = S.tab==='sep' ? 'none' : '';
@@ -1421,7 +1443,7 @@ function separarSelecionados(){
     if(!it) return;
     var existe = S.sep.some(function(s){ return s.f === it.f && s.c === it.c; });
     if(existe){ ja++; return; }
-    S.sep.push({f:it.f, c:it.c, qtd:1, ok:false});
+    S.sep.push({f:it.f, fc:FIL[it.f], c:it.c, qtd:1, ok:false});
     novos++;
   });
   store('sep', S.sep); badge();
@@ -1925,14 +1947,25 @@ function renderInvRotativo(){
     if(!invFilOk(FIL[m[0]])) return;
     (porDia[m[7]] = porDia[m[7]] || {})[m[0] + '|' + m[1]] = 1;
   });
+  var DIAS_BOTAO = 14, antigos = r.dias.slice(DIAS_BOTAO), escAntigo = antigos.indexOf(S.invDia) >= 0;
   var h = '<div class="ruas">';
-  r.dias.forEach(function(d){
+  r.dias.slice(0, DIAS_BOTAO).forEach(function(d){
     h += '<button class="rua" data-dia="' + d + '" aria-pressed="' + (S.invDia === d ? 'true' : 'false') + '">' +
          diaCurto(d) + '<i>' + Object.keys(porDia[d] || {}).length + '</i></button>';
   });
   if(r.dias.length > 1)
     h += '<button class="rua" data-dia="todos" aria-pressed="' + (S.invDia === 'todos' ? 'true' : 'false') + '">Todos os dias</button>';
+  if(antigos.length)
+    h += '<select class="rua dia-antigo' + (escAntigo ? ' on' : '') + '" id="dia-antigo" aria-label="Escolher um dia mais antigo">' +
+         '<option value="">Dias mais antigos…</option>' + antigos.map(function(d){
+           var n = Object.keys(porDia[d] || {}).length;
+           return '<option value="' + d + '"' + (S.invDia === d ? ' selected' : '') + '>' + data(d) + ' · ' + n + ' ' + plural(n, 'produto', 'produtos') + '</option>';
+         }).join('') + '</select>';
   h += '</div>';
+  // movimentação velha: sem isto o rotativo parece vazio sem explicar por quê
+  if(r.dias.length && HOJE - r.dias[0] > 3)
+    h += '<p class="att-aviso mov-velha"><b>Movimentação desatualizada.</b> A última saída na base é de ' + data(r.dias[0]) + ' (' + haQuanto(r.dias[0]) +
+         '). O que saiu depois não aparece aqui: exporte a SD3 de novo e atualize a base.</p>';
 
   // tipos de produto
   var listaTipos = Object.keys(r.tipos).sort();
@@ -2309,7 +2342,7 @@ function renderSep(){
     var it = L.it;
     h += '<div class="sep'+(L.s.ok?' done':'')+'">'+
       '<input type="checkbox" class="chk" data-i="'+L.i+'"'+(L.s.ok?' checked':'')+' aria-label="Separado">'+
-      '<div class="info"><div class="l1"><span class="code">'+L.s.c+'</span><span class="fil">'+FIL[L.s.f]+'</span></div>'+
+      '<div class="info"><div class="l1"><span class="code">'+L.s.c+'</span><span class="fil">'+esc(L.s.fc || '')+'</span></div>'+
       '<p class="desc">'+esc(it?it.d:'(produto não encontrado)')+'</p>'+
       '<div class="l3">'+(it && it.ends.length ? '<span class="loc">'+esc(it.ends[0].e)+'</span>' : '<span class="loc none">sem endereço</span>')+
       (it && it.ends.length>1 ? '<span class="flag ok">+'+(it.ends.length-1)+'</span>':'')+
@@ -2412,6 +2445,7 @@ lista.addEventListener('change', function(e){
     render();
     return;
   }
+  if(e.target.id === 'dia-antigo'){ if(e.target.value){ S.invDia = +e.target.value; render(); } return; }
   if(e.target.id === 'cega'){ S.cega = e.target.checked; return; }
   if(e.target.matches('[data-i]')){ S.sep[+e.target.dataset.i].ok = e.target.checked; store('sep',S.sep); render(); }
   if(e.target.matches('[data-q]')){ S.sep[+e.target.dataset.q].qtd = e.target.value; store('sep',S.sep); }
@@ -3101,8 +3135,10 @@ setTimeout(zeradosEmSegundoPlano, 60);
 <script>
 /* Recarrega a página sozinho quando sai uma versão nova da base.
    Funciona no servidor local e no site publicado pelo GitHub Pages.
-   Aberto direto do disco (file://), falha na 1ª tentativa e para. */
+   Aberto direto do disco (file://) nem começa. Se a rede cair, tenta de novo em
+   30 segundos: antes uma única falha parava a checagem até recarregar a página. */
 (function(){
+  if(location.protocol.indexOf('http') !== 0) return;
   var atual = null;
   function checar(){
     fetch('versao.txt', {cache:'no-store'})
@@ -3114,7 +3150,7 @@ setTimeout(zeradosEmSegundoPlano, 60);
         else if(t !== atual){ location.reload(); return; }
         setTimeout(checar, 5000);
       })
-      .catch(function(){});
+      .catch(function(){ setTimeout(checar, 30000); });
   }
   checar();
 })();
