@@ -67,6 +67,9 @@ Para desligar: `Ctrl+C` no terminal, ou feche a janela.
   os produtos da busca atual — inclusive os que não couberam na tela. Produto
   que já está na lista de separação não é somado de novo.
 - **Endereços** — o caminho inverso. Escolhe a rua e vê o que está guardado lá.
+  Em Endereços e em Pendentes dá para marcar **uma ou várias filiais** no topo
+  (a escolha vale para as duas abas) e **Baixar em Excel** o que está filtrado:
+  sai tudo, inclusive o que não coube na tela.
 
 Na aba Produtos, cada produto mostra o campo **Contr. Endereço** da SBZ, com o
 mesmo valor da tabela: **Sim** ou **Nao**. Uma fileira de botões filtra por ele:
@@ -194,6 +197,15 @@ app explica como criar na própria janela; em resumo:
 **Cuidado:** qualquer pessoa na rede da empresa que abrir o app pelo computador
 do servidor consegue enviar planilhas por ele. O app confere tudo antes e
 guarda as substituídas, mas vale saber.
+
+---
+
+## Ponto de pedido (SBZ)
+
+Na **ficha do produto**, no bloco "Movimentação e custo", a primeira linha é o
+**Ponto de pedido** cadastrado na SBZ **daquela filial**. Fica em vermelho quando
+o saldo está no ponto ou abaixo dele. Sem cadastro, a linha diz "sem ponto nesta
+filial" ou "fora da SBZ nesta filial": o app nunca põe um número no lugar.
 
 ---
 

@@ -956,7 +956,7 @@ function addItem(f, c, d, rows){
     idx: c+' '+norm(d) };
   ITENS.push(it);
   for(var k=0;k<ends.length;k++){
-    (PORLOC[ends[k].e] = PORLOC[ends[k].e] || []).push({it:it, q:ends[k].q, arm:ends[k].arm});
+    (PORLOC[ends[k].e] = PORLOC[ends[k].e] || []).push({it:it, q:ends[k].q, emp:ends[k].emp, arm:ends[k].arm});
   }
   return it;
 }
@@ -964,6 +964,7 @@ function lerControle(v){ return v === 1 ? true : v === 0 ? false : null; }
 D.ativos.forEach(function(a){
   var it = addItem(a.f, a.c, DESCS[a.d]||'(sem descrição)', a.r);
   it.ctrl = lerControle(a.e);
+  it.pp = a.p === undefined ? null : a.p;
 });
 ITENS.forEach(function(it){
   if(it.ctrl === false && it.semEnd){ it.semEnd = false; it.naoCtrl = true; }
@@ -986,6 +987,15 @@ var ULT_SAIDA = {}, SAIU_SEM_END = {};
   u.qtd += m[3];
 });
 function ultSaida(it){ return ULT_SAIDA[it.f + '|' + it.c] || null; }
+/* Ponto de pedido da SBZ, que é por filial. Sem cadastro a ficha diz que não tem:
+   nunca mostra número de outra filial nem sugestão no lugar. */
+function pontoPedidoKV(it){
+  if(it.pp === null || !(it.pp > 0)) return '<dt>Ponto de pedido</dt><dd><span class="kv-mudo">' +
+    (it.pp === null ? 'fora da SBZ nesta filial' : 'sem ponto nesta filial') + '</span></dd>';
+  var baixo = !semSaldoFisico(it.f) && it.saldo <= it.pp;
+  return '<dt>Ponto de pedido</dt><dd' + (baixo ? ' class="warn"' : '') + '>' + nq(it.pp) +
+    (baixo ? ' <span class="kv-mudo">(' + (it.saldo < it.pp ? 'saldo abaixo do ponto' : 'saldo no ponto') + ')</span>' : '') + '</dd>';
+}
 function ultEnderecoKV(it){
   var u = ultSaida(it);
   if(!u) return '<dt>Último endereço (SD3)</dt><dd><span class="kv-mudo">' +
@@ -1005,6 +1015,7 @@ function zeradosPedaco(n){
     var z = D.zerados[ZER.feito];
     var it = addItem(z[0], z[1], DESCS[z[2]]||'(sem descrição)', []);
     it.ultS = z[3]; it.zero = true; it.ctrl = lerControle(z[4]);
+    it.pp = z[5] === undefined ? null : z[5];
     MAPA[it.f + '|' + it.c] = it;
   }
   if(ZER.feito >= D.zerados.length) ZER.ok = true;
@@ -1027,16 +1038,29 @@ var RUAKEYS = Object.keys(RUAS).sort(function(a,b){
 /* ---------- estado ---------- */
 var S = {
   tab:'prod', q:'', fil: store('fil') || '', comSaldo: store('comSaldo')!==false,
-  sel:null, rua:null, ctrl:null, selec:{}, invDia:null, invTipo:null, cega:false, invModo:'rotativo', invOrdem:'endereco', invArm:'', invFils:null, sep: store('sep') || []
+  sel:null, rua:null, ctrl:null, selec:{}, invDia:null, invTipo:null, cega:false, invModo:'rotativo', invOrdem:'endereco', invArm:'', invFils:null, fils:null, sep: store('sep') || []
 };
 
 /* ---------- filtros ---------- */
 var elFiltros = document.getElementById('filtros');
+/* Em Endereços e Pendentes dá para marcar uma ou várias filiais. As duas abas
+   dividem a mesma escolha (S.fils); lista vazia = todas. */
+function multiFil(){ return S.tab === 'end' || S.tab === 'pend'; }
+function filsMarcadas(){
+  if(S.fils === null) S.fils = S.fil ? [S.fil] : [];   // começa com a filial escolhida em Produtos
+  return S.fils;
+}
+function filOk(f){ var m = filsMarcadas(); return !m.length || m.indexOf(FIL[f]) >= 0; }
+function filTexto(){
+  var m = filsMarcadas();
+  return !m.length ? 'Todas as filiais' : (m.length > 1 ? 'Filiais ' : 'Filial ') + m.join(', ');
+}
 function renderFiltros(){
   if(S.tab === 'inv'){ elFiltros.innerHTML = ''; medirTopo(); return; }   // no Inventário a escolha é na própria aba
-  var h = '<button class="chip" data-f="" aria-pressed="'+(S.fil===''?'true':'false')+'">Todas as filiais</button>';
+  var marc = multiFil() ? filsMarcadas() : S.fil ? [S.fil] : [];
+  var h = '<button class="chip" data-f="" aria-pressed="'+(marc.length?'false':'true')+'">Todas as filiais</button>';
   FIL.forEach(function(f){
-    h += '<button class="chip" data-f="'+f+'" aria-pressed="'+(S.fil===f?'true':'false')+'">'+f+'</button>';
+    h += '<button class="chip" data-f="'+f+'" aria-pressed="'+(marc.indexOf(f)>=0?'true':'false')+'">'+f+'</button>';
   });
   if(S.tab==='prod') h += '<button class="chip" id="cs" aria-pressed="'+(S.comSaldo?'true':'false')+'">Só com saldo</button>';
   elFiltros.innerHTML = h;
@@ -1045,6 +1069,11 @@ function renderFiltros(){
 elFiltros.addEventListener('click', function(e){
   var b = e.target.closest('button'); if(!b) return;
   if(b.id==='cs'){ S.comSaldo=!S.comSaldo; store('comSaldo',S.comSaldo); }
+  else if(multiFil()){
+    var f = b.dataset.f, k = filsMarcadas().indexOf(f);
+    if(!f) S.fils = []; else if(k >= 0) S.fils.splice(k, 1); else S.fils.push(f);
+    S.fils.sort();
+  }
   else { S.fil = b.dataset.f; store('fil', S.fil); }
   renderFiltros(); render();
 });
@@ -1204,6 +1233,7 @@ function abrir(id){
   h += '</dl></div>';
 
   h += '<div class="block"><h3>Movimentação e custo</h3><dl class="kv">'+
+    pontoPedidoKV(it)+
     '<dt>Última saída</dt><dd'+(it.ultS && HOJE-it.ultS>365 ? ' class="warn"':'')+'>'+data(it.ultS)+
       (it.ultS?' <span style="color:var(--muted)">('+(HOJE-it.ultS)+'d)</span>':'')+'</dd>'+
     ultEnderecoKV(it)+
@@ -1434,7 +1464,7 @@ function renderEnd(){
     if(S.rua && L.split('-')[0]!==S.rua) return;
     var porEndereco = q && L.indexOf(q)>=0;
     var its = PORLOC[L].filter(function(x){
-      if(S.fil && FIL[x.it.f]!==S.fil) return false;
+      if(!filOk(x.it.f)) return false;
       return porEndereco || casaItem(x.it);
     });
     if(its.length) grupos.push({L:L, its:its, pref: q && L.indexOf(q)===0 ? 0 : 1});
@@ -1455,10 +1485,10 @@ function renderEnd(){
   if(grupos.length){
     h += '<div class="btnrow"><button class="btn ghost" id="imp-end"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>'+
       (grupos.length===1 ? 'Imprimir este endereço' : 'Imprimir estes '+grupos.length+' endereços')+
-      '</button></div>';
+      '</button><button class="btn ghost" id="xls-end"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Baixar em Excel</button></div>';
   }
   if(!grupos.length){
-    h += '<p class="empty"><b>Nenhum endereço aqui</b>Escolha outra rua, limpe a busca ou troque a filial.</p>';
+    h += '<p class="empty"><b>Nenhum endereço aqui</b>Escolha outra rua, limpe a busca ou marque outra filial.</p>';
   }
   var partesEnd = [];
   grupos.slice(0,120).forEach(function(g){
@@ -1500,7 +1530,7 @@ function imprimirEnderecos(grupos){
 
   var h = '<div class="ph"><b>' + esc(tituloDosEnderecos(grupos)) + '</b><span>' +
           new Date().toLocaleString('pt-BR') + '</span></div>';
-  h += '<p class="pinfo">Filial ' + (S.fil || 'todas') + ' · ' + grupos.length + ' ' +
+  h += '<p class="pinfo">' + filTexto() + ' · ' + grupos.length + ' ' +
        plural(grupos.length,'endereço','endereços') + ' · ' + itens + ' ' +
        plural(itens,'item','itens') + ' · base de ' + D.gerado.split('-').reverse().join('/') + '</p>';
 
@@ -1540,7 +1570,7 @@ function montarPendentes(){
   var P = D.pendentes || [], termos = S.q ? S.q.split(/\s+/) : [];
   var grupos = [], porNota = {};
   P.forEach(function(p){
-    if(S.fil && FIL[p[0]] !== S.fil) return;
+    if(!filOk(p[0])) return;
     var desc = DESCS[p[2]] || '';
     if(termos.length){
       var alvo = p[1] + ' ' + p[6] + ' ' + norm(desc);
@@ -1577,12 +1607,12 @@ function renderPend(){
 
   if(!grupos.length){
     lista.innerHTML = '<p class="empty"><b>Nada encontrado</b>Nenhum pendente com esse filtro. ' +
-      'Limpe a busca ou troque a filial.</p>';
+      'Limpe a busca ou marque outra filial.</p>';
     return;
   }
 
   var h = '<div class="btnrow"><button class="btn ghost" id="imp-pend"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>' +
-          'Imprimir esta lista</button></div>';
+          'Imprimir esta lista</button><button class="btn ghost" id="xls-pend"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>Baixar em Excel</button></div>';
   grupos.forEach(function(g){
     var velho = g.dia && HOJE - g.dia > 7;
     h += '<div class="nfgroup' + (velho ? ' velho' : '') + '"><h3><span class="nf">NF ' + esc(g.doc) + '</span>' +
@@ -1610,7 +1640,7 @@ function imprimirPendentes(grupos){
   if(!grupos.length) return;
   var itens = grupos.reduce(function(s,g){ return s + g.its.length; }, 0);
   var h = '<div class="ph"><b>Produtos a endereçar</b><span>' + new Date().toLocaleString('pt-BR') + '</span></div>';
-  h += '<p class="pinfo">Filial ' + (S.fil || 'todas') + ' · ' + itens + ' ' + plural(itens,'item','itens') +
+  h += '<p class="pinfo">' + filTexto() + ' · ' + itens + ' ' + plural(itens,'item','itens') +
        ' · ' + grupos.length + ' ' + plural(grupos.length,'nota','notas') +
        (S.q ? ' · filtro “' + esc(elQ.value.trim()) + '”' : '') + '</p>';
   grupos.forEach(function(g){
@@ -1677,9 +1707,10 @@ function xlsZip(arqs){
 function xlsCol(n){ var s = ''; n++; while(n > 0){ var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = (n - r - 1) / 26; } return s; }
 function xlsCel(ref, v, est){
   if(v === null || v === undefined || v === '') return '';
+  if(v.dia !== undefined) return v.dia ? '<c r="' + ref + '" s="2"><v>' + (v.dia + 36526) + '</v></c>' : '';   // data de verdade
   var s = est ? ' s="' + est + '"' : '';
   if(typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + s + '><v>' + v + '</v></c>';
-  return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(String(v)) + '</t></is></c>';
+  return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')) + '</t></is></c>';
 }
 function xlsArquivo(aba, cab, linhas, larg){
   var ult = xlsCol(cab.length - 1);
@@ -1729,8 +1760,9 @@ function xlsArquivo(aba, cab, linhas, larg){
     '<fill><patternFill patternType="solid"><fgColor rgb="FF1F3A5F"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="1"><border/></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+    '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+    '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>' +
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
   return xlsZip([
@@ -1751,6 +1783,48 @@ function xlsBaixar(blob, nome){
 function xlsHoje(){
   var d = new Date(), z = function(n){ return (n < 10 ? '0' : '') + n; };
   return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+}
+
+/* Excel de Endereços e Pendentes: sai o que está filtrado na tela (filiais, rua e
+   busca), com todas as linhas, inclusive as que não couberam na lista. */
+function xlsNome(base){
+  var m = filsMarcadas();
+  return base + '-' + (m.length ? m.join('-') : 'todas') + (S.tab === 'end' && S.rua ? '-' + S.rua.replace(/[^\w-]+/g, '_') : '') +
+         '-' + xlsHoje() + '.xlsx';
+}
+function excelEnderecos(grupos){
+  if(!grupos.length) return;
+  var cab = ['Filial', 'Armazém', 'Rua', 'Endereço', 'Código', 'Descrição', 'Qtd no endereço', 'Empenhado no endereço',
+             'Saldo total na filial', 'Disponível na filial', 'Ponto de pedido (SBZ)', 'Contr. Endereço (SBZ)',
+             'Última saída', 'Último movimento'];
+  var linhas = [];
+  grupos.forEach(function(g){
+    g.its.forEach(function(x){
+      var it = x.it, semFis = semSaldoFisico(it.f);
+      linhas.push([FIL[it.f], x.arm, g.L.split('-')[0], g.L, it.c, it.d, x.q, x.emp,
+                   semFis ? '' : it.saldo, semFis ? '' : it.disp, it.pp,
+                   it.ctrl === true ? 'Sim' : it.ctrl === false ? 'Nao' : 'Fora da SBZ', {dia: it.ultS}, {dia: it.ultM}]);
+    });
+  });
+  linhas.sort(function(a, b){
+    for(var i = 0, o = [0, 3, 4, 1]; i < 4; i++) if(a[o[i]] !== b[o[i]]) return a[o[i]] < b[o[i]] ? -1 : 1;
+    return 0;
+  });
+  xlsBaixar(xlsArquivo('Endereços', cab, linhas, [9, 9, 8, 15, 12, 52, 16, 22, 20, 20, 21, 21, 13, 17]), xlsNome('enderecos'));
+  avisar(linhas.length.toLocaleString('pt-BR') + ' ' + plural(linhas.length, 'linha', 'linhas') + ' no Excel');
+}
+function excelPendentes(grupos){
+  if(!grupos.length) return;
+  var cab = ['Filial', 'Armazém', 'Nota', 'Data', 'Dias parado', 'Código', 'Descrição', 'Qtd a endereçar', 'Qtd original',
+             'Onde já tem'];
+  var linhas = [];
+  grupos.forEach(function(g){
+    g.its.forEach(function(l){
+      linhas.push([FIL[l.f], l.a, l.doc, {dia: l.dia}, l.dia ? Math.max(0, HOJE - l.dia) : '', l.c, l.d, l.saldo, l.ori, l.sug]);
+    });
+  });
+  xlsBaixar(xlsArquivo('A endereçar', cab, linhas, [9, 9, 12, 12, 12, 12, 52, 16, 13, 15]), xlsNome('a-enderecar'));
+  avisar(linhas.length.toLocaleString('pt-BR') + ' ' + plural(linhas.length, 'linha', 'linhas') + ' no Excel');
 }
 
 var ULTIMOS_INV = [], CHAVE_SEM = '\u0000sem';
@@ -2206,6 +2280,8 @@ lista.addEventListener('click', function(e){
     return;
   }
   if(e.target.closest('#imp-end')){ imprimirEnderecos(ULTIMOS_GRUPOS); return; }
+  if(e.target.closest('#xls-end')){ excelEnderecos(ULTIMOS_GRUPOS); return; }
+  if(e.target.closest('#xls-pend')){ excelPendentes(ULTIMOS_PEND); return; }
   if(e.target.closest('#imp-pend')){ imprimirPendentes(ULTIMOS_PEND); return; }
   if(e.target.closest('#imp-inv')){ imprimirInventario(ULTIMOS_INV); return; }
   if(e.target.closest('#imp-inv-total')){ imprimirCompleto(ULTIMO_COMPLETO); return; }

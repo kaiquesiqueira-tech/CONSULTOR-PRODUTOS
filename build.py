@@ -838,9 +838,14 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
 
     # SBZ: indicador por filial. 1 = controla endereco, 0 = nao controla.
     # Produto fora da SBZ fica sem a chave: o indicador dele mora no SB1.
-    controla = {}
+    # Ponto de pedido: tambem por filial. 0 = esta na SBZ, mas sem ponto cadastrado.
+    controla, ponto = {}, {}
     if sbz is not None and not sbz.empty:
+        tem_ponto = "Ponto Pedido" in sbz.columns
         for _, r in sbz[sbz["P"] != ""].iterrows():
+            if tem_ponto:
+                pp = numero(r["Ponto Pedido"])
+                ponto[(r["F"], r["P"])] = int(pp) if pp == int(pp) else pp
             v = "" if pd.isna(r.get("Contr.Endere")) else str(r.get("Contr.Endere")).strip().lower()
             if v in ("sim", "s"):
                 controla[(r["F"], r["P"])] = 1
@@ -849,6 +854,8 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
     for (f, p), it in itens.items():
         if (f, p) in controla:
             it["e"] = controla[(f, p)]
+        if (f, p) in ponto:
+            it["p"] = ponto[(f, p)]
 
     ativos, zerados = [], []
     for it in itens.values():
@@ -860,8 +867,10 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         else:
             ultima = max([r[6] for r in it["r"]] + [0]) or max([r[7] for r in it["r"]] + [0])
             z = [it["f"], it["c"], ref(it["d"]), ultima]
-            if "e" in it:
-                z.append(it["e"])
+            if "e" in it or "p" in it:
+                z.append(it.get("e"))
+            if "p" in it:
+                z.append(it["p"])
             zerados.append(z)
 
     # descricao vem so da coluna "Nome Cientif" do saldo fisico. Se ela vier vazia
@@ -1183,6 +1192,8 @@ def principal(saida=None):
         nao = sum(1 for a in base["ativos"] if a.get("e") == 0)
         sem = sum(1 for a in base["ativos"] if "e" not in a)
         print("  controla endereco .. %d sim, %d nao, %d sem indicador (itens ativos)" % (sim, nao, sem))
+        print("  ponto de pedido .... %d itens ativos com ponto cadastrado na filial"
+              % sum(1 for a in base["ativos"] if a.get("p", 0) > 0))
     print("  marca dos dados .... %s" % base["marca"])
     print("  marca do app ....... %s   (template.html de %s)" % (marca_app, quando_modelo))
     if base.get("semCustos"):
