@@ -102,6 +102,9 @@ SBZ), cada um com a quantidade ao lado.
     também sai com todas, com coluna "Contado" e linhas de assinatura. Dá para imprimir também um
     endereço só, pelo ícone no cabeçalho dele.
   Nos dois modos, a opção "Contagem cega" tira o saldo do sistema da folha.
+  Nos dois também dá para **Baixar em Excel** a mesma contagem: a coluna
+  "Contado" vem em branco para digitar e a "Diferença" calcula sozinha.
+  Na contagem cega, "Sistema" e "Diferença" não saem na planilha.
 - **Separação** — monta a lista de material a separar, ordenada por endereço,
   e imprime. Fica salva no aparelho que montou a lista.
 

@@ -1708,6 +1708,7 @@ function xlsCol(n){ var s = ''; n++; while(n > 0){ var r = (n - 1) % 26; s = Str
 function xlsCel(ref, v, est){
   if(v === null || v === undefined || v === '') return '';
   if(v.dia !== undefined) return v.dia ? '<c r="' + ref + '" s="2"><v>' + (v.dia + 36526) + '</v></c>' : '';   // data de verdade
+  if(v.formula !== undefined) return '<c r="' + ref + '" t="str"><f>' + esc(v.formula) + '</f><v></v></c>';   // o Excel calcula ao abrir
   var s = est ? ' s="' + est + '"' : '';
   if(typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + s + '><v>' + v + '</v></c>';
   return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + esc(String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')) + '</t></is></c>';
@@ -1746,7 +1747,7 @@ function xlsArquivo(aba, cab, linhas, larg){
   var wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
     'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    '<sheets><sheet name="' + esc(aba).slice(0, 31) + '" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    '<sheets><sheet name="' + esc(aba).slice(0, 31) + '" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="0" fullCalcOnLoad="1"/></workbook>';
   var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
@@ -1953,6 +1954,7 @@ function renderInvRotativo(){
   }
 
   h += '<div class="inv-op"><button class="btn ghost" id="imp-inv"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Imprimir contagem</button>' +
+       '<button class="btn ghost" id="xls-inv"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg> Baixar em Excel</button>' +
        '<label><input type="checkbox" id="cega"' + (S.cega ? ' checked' : '') + '> Contagem cega</label></div>';
 
   grupos.forEach(function(g){
@@ -2015,6 +2017,62 @@ function imprimirInventario(grupos){
   document.getElementById('area-impressao').innerHTML = h;
   document.body.classList.add('imprimindo');
   window.print();
+}
+
+/* Excel do inventário: as mesmas linhas da folha impressa, com "Contado" em branco
+   para digitar e "Diferença" já calculando. Na contagem cega saem as duas colunas
+   que entregam o saldo (Sistema e Diferença). */
+function invXls(aba, cols, linhas, nome){
+  // cols: [título, largura, valor(l, nº da linha na planilha, letra de cada coluna)]
+  cols = cols.filter(Boolean);
+  var letra = {};
+  cols.forEach(function(c, i){ letra[c[0]] = xlsCol(i); });
+  xlsBaixar(xlsArquivo(aba, cols.map(function(c){ return c[0]; }),
+    linhas.map(function(l, n){ return cols.map(function(c){ return c[2](l, n + 2, letra); }); }),
+    cols.map(function(c){ return c[1]; })),
+    nome + '-' + (S.invFils.length ? S.invFils.join('-') : 'todas') + (S.cega ? '-cega' : '') + '-' + xlsHoje() + '.xlsx');
+  avisar(linhas.length.toLocaleString('pt-BR') + ' ' + plural(linhas.length, 'linha', 'linhas') + ' no Excel');
+}
+function invDif(l, n, c){
+  var cont = c['Contado'] + n;
+  return {formula: 'IF(' + cont + '="","",' + cont + '-' + c['Sistema'] + n + ')'};
+}
+function excelInventario(grupos){
+  if(!grupos.length) return;
+  var linhas = [], cega = S.cega;
+  grupos.forEach(function(g){ g.its.forEach(function(l){ linhas.push(l); }); });
+  invXls('Inventário rotativo', [
+    ['Filial', 9, function(l){ return FIL[l.f]; }],
+    ['Armazém', 9, function(l){ return l.arm; }],
+    ['Endereço', 15, function(l){ return l.L === CHAVE_SEM ? '' : l.L; }],
+    ['Código', 12, function(l){ return l.p.c; }],
+    ['Descrição', 52, function(l){ return l.p.d; }],
+    ['Unidade', 9, function(l){ return l.un; }],
+    ['Saiu', 10, function(l){ return l.saiu; }],
+    ['Entrou', 10, function(l){ return l.entrou; }],
+    ['Destino', 30, function(l){ return l.destinos.join(', '); }],
+    cega ? null : ['Sistema', 11, function(l){ return l.sis; }],
+    ['Contado', 11, function(){ return ''; }],
+    cega ? null : ['Diferença', 11, function(l, n, c){ return l.sis === null ? '' : invDif(l, n, c); }],
+    ['Situação', 26, function(l){
+      return l.L === CHAVE_SEM ? 'Sem endereço cadastrado' : l.sis === null ? 'Não consta no endereço' : ''; }]
+  ], linhas, 'inventario-rotativo-' + (S.invDia === 'todos' ? 'todos-os-dias' : 'saidas-' + data(S.invDia).split('/').reverse().join('-')));
+}
+function excelCompleto(r){
+  if(!r || !r.linhas.length) return;
+  var cega = S.cega;
+  invXls('Inventário completo', [
+    ['Filial', 9, function(l){ return FIL[l.it.f]; }],
+    ['Armazém', 9, function(l){ return l.arm; }],
+    ['Endereço', 15, function(l){ return l.L; }],
+    ['Código', 12, function(l){ return l.it.c; }],
+    ['Descrição', 52, function(l){ return l.it.d; }],
+    cega ? null : ['Sistema', 11, function(l){ return l.q; }],
+    ['Contado', 11, function(){ return ''; }],
+    cega ? null : ['Diferença', 11, invDif],
+    ['Situação', 26, function(l){
+      return l.L ? '' : l.neg ? (cega ? 'Sem endereço' : 'Saldo negativo') : l.fora ? 'Fora de endereço' : 'Sem endereço'; }]
+  ], r.linhas, 'inventario-completo');
 }
 
 /* ---------- Inventário completo: 100% de uma filial ---------- */
@@ -2164,6 +2222,7 @@ function renderInvCompleto(){
   }
   h += '<div class="inv-op"><button class="btn ghost" id="imp-inv-total"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg> Imprimir inventário (' +
        r.linhas.length.toLocaleString('pt-BR') + ' linhas)</button>' +
+       '<button class="btn ghost" id="xls-inv-total"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg> Baixar em Excel</button>' +
        '<label><input type="checkbox" id="cega"' + (S.cega ? ' checked' : '') + '> Contagem cega</label></div>';
 
   if(r.ordem === 'endereco'){
@@ -2283,6 +2342,8 @@ lista.addEventListener('click', function(e){
   if(e.target.closest('#xls-end')){ excelEnderecos(ULTIMOS_GRUPOS); return; }
   if(e.target.closest('#xls-pend')){ excelPendentes(ULTIMOS_PEND); return; }
   if(e.target.closest('#imp-pend')){ imprimirPendentes(ULTIMOS_PEND); return; }
+  if(e.target.closest('#xls-inv')){ excelInventario(ULTIMOS_INV); return; }
+  if(e.target.closest('#xls-inv-total')){ excelCompleto(ULTIMO_COMPLETO); return; }
   if(e.target.closest('#imp-inv')){ imprimirInventario(ULTIMOS_INV); return; }
   if(e.target.closest('#imp-inv-total')){ imprimirCompleto(ULTIMO_COMPLETO); return; }
   var ic = e.target.closest('[data-impcomp]');
