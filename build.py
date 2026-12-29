@@ -478,6 +478,12 @@ PASTAS_ANTIGAS = ("dist", "docs", "app", "publico")
 EPOCA = datetime.date(2000, 1, 1)
 
 
+def agora():
+    """Data e hora de Brasilia. O GitHub gera o app em horario de Londres: sem isto
+    a data mostrada no app sairia adiantada."""
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3)))
+
+
 # --------------------------------------------------------------------------
 # leitura das planilhas
 # --------------------------------------------------------------------------
@@ -1037,7 +1043,7 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
 
     base = {
         "v": 1,
-        "gerado": datetime.date.today().isoformat(),
+        "gerado": agora().date().isoformat(),
         "filiais": filiais,
         "semSB2": sem_sb2,
         "semCustos": not INCLUIR_CUSTOS,
@@ -1051,6 +1057,7 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
     # se dois aparelhos estao vendo a mesma versao
     bruto = json.dumps(base, ensure_ascii=False, sort_keys=True).encode("utf-8")
     base["marca"] = hashlib.sha1(bruto).hexdigest()[:5]
+    base["hora"] = agora().strftime("%H:%M")   # depois da marca: a hora nao conta como mudanca de dados
     return base
 
 

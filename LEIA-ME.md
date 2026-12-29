@@ -331,8 +331,8 @@ app, e envia ao GitHub com um clique.
 
 ### Conferindo se atualizou
 
-No canto de cima do app tem a data da base e uma marca curta, tipo
-`base de 16/09/2026 · v4395d`. Essa marca muda só quando os dados mudam.
+No canto de cima do app, e no fim da lista de produtos, tem a data e a hora da
+última atualização, tipo `Atualizado em 29/12/2026 às 09:57`.
 Compare entre os aparelhos: iguais, mesma versão. O GitHub Pages guarda o
 arquivo em cache por até uns 10 minutos.
 
@@ -516,9 +516,9 @@ inteira, não só da tela.
 no navegador recebe erro.
 
 **Trocou a planilha e nada mudou?** O arquivo precisa estar salvo e fechado —
-o Excel segura o arquivo enquanto está aberto. No canto de cima do app tem uma
-marca de versão (`base de 16/09/2026 · v4395d`) que muda quando os dados
-mudam; se ela não mudou, o app não foi regerado.
+o Excel segura o arquivo enquanto está aberto. No canto de cima do app tem a
+data e a hora da última atualização (`Atualizado em 29/12/2026 às 09:57`); se
+ela não mudou, o app não foi regerado.
 
 **Sobrou exportação antiga na pasta?** Se você acrescentou os arquivos novos
 sem apagar os velhos, os dois entram. O build percebe, descarta as linhas

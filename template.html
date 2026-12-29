@@ -2364,8 +2364,7 @@ th.addEventListener('click', function(){
 });
 
 /* ---------- início ---------- */
-var carimbo = 'base de ' + D.gerado.split('-').reverse().join('/') +
-  (D.marca ? ' · dados v' + D.marca : '') + (D.appv ? ' · app v' + D.appv : '');
+var carimbo = 'Atualizado em ' + D.gerado.split('-').reverse().join('/') + (D.hora ? ' às ' + D.hora : '');
 document.getElementById('dtger').textContent = '· ' + carimbo;
 document.getElementById('rodape').textContent = carimbo;
 function medirTopo(){
