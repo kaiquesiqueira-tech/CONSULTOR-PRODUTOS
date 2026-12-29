@@ -472,7 +472,7 @@ main{padding:14px 14px 92px}
      espaco para acompanhar a rolagem e some por cima do topo */
   main:not(.single) .col2{align-self:stretch}
   .panel{
-    position:sticky; top:calc(var(--top-h,116px) + 18px); inset:auto; transform:none;
+    position:sticky; inset:auto; top:calc(var(--top-h,116px) + 18px); transform:none;   /* inset antes do top: depois, ele apaga o top */
     visibility:visible; background:none; max-height:calc(100vh - var(--top-h,116px) - 36px);
     border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:var(--shadow);
   }
