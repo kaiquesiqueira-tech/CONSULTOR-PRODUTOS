@@ -1,11 +1,11 @@
 CONFERENCIA DOS ARQUIVOS - Consulta de Estoque
-Gerado em 05/11/2026. Versao do app: vb2241
+Gerado em 30/12/2026. Versao do app: vcaddc
 
-O PROJETO TEM 17 ARQUIVOS (fora este, os gerados e as suas planilhas).
+O PROJETO TEM 18 ARQUIVOS (fora este, os gerados e as suas planilhas).
 
 O JEITO MAIS RAPIDO DE CONFERIR
-  Gere o app (iniciar.bat ou publicar.bat) e olhe o rodape da lista de produtos.
-  Se aparecer "app vb2241", o seu template.html e identico a este.
+  Rode o publicar.bat e olhe a linha "marca do app" na janela preta.
+  Se aparecer "caddc", o seu template.html e identico a este.
 
 ARQUIVO POR ARQUIVO
   O tamanho em bytes aparece no Windows em: botao direito no arquivo > Propriedades
@@ -16,14 +16,15 @@ ARQUIVO POR ARQUIVO
   Arquivo                                   Bytes   Impressao (SHA1)
   ----------------------------------------------------------------
   .gitattributes                               76   7E3F38235B
-  .gitignore                                  734   5FD1ACCA3D
-  build.py                                 66.683   C4CD841AF2
+  .gitignore                                1.126   D803A1BC75
+  build.py                                 84.251   AEE8D5526F
   iniciar.bat                                 766   5CE52CE8ED
-  LEIA-ME.md                               26.421   8B638796DC
+  LEIA-ME.md                               28.075   5FA98FCA2F
+  nomes_completos.csv                     695.451   CAA07C94F6
   publicar.bat                              3.432   93B95B85FB
   requirements.txt                            195   88192F98DC
-  servidor.py                              21.067   0BDB7875A9
-  template.html                           152.327   B22417AFC7
+  servidor.py                              25.440   40C58C5B8D
+  template.html                           184.600   CADDCC1B55
   verificar.bat                               184   905CEF4326
   verificar.py                              7.101   D5B1614CF7
   .vscode\extensions.json                      95   AA06405E97
