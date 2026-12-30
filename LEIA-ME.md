@@ -12,6 +12,7 @@ Ele monta tudo a partir das duas exportações do sistema:
 | **Produtos a endereçar** (SDA) | o que entrou por nota e ainda espera endereço — opcional |
 | **Movimentações internas** (SD3) | o que saiu, de qual endereço, para o inventário rotativo — opcional |
 | **Indicadores de produto** (SBZ) | se o produto controla endereço, por filial — opcional |
+| **Cadastro de produtos** (SB1) | a descrição do produto, por grupo: 02 (TGM) e 10 (STP) — opcional |
 
 As duas se ligam por **Filial + Produto + Armazém**.
 
@@ -466,14 +467,22 @@ No seu repositório, aba **Actions**. Cada envio vira uma linha ali.
 **Precisa de internet?** Não. A única coisa que vem da internet é a fonte do
 texto; sem conexão o app usa a fonte do sistema e funciona igual.
 
-**Produto aparece "(sem descrição)"?** O Protheus mandou a descrição vazia
-na planilha de saldo físico. Hoje o app lê a coluna "Nome Cientif", que é um
-campo complementar do cadastro e nem sempre vem preenchido. O app já completa
-com a descrição do mesmo produto em outra filial, quando existe, e o build
-avisa quantos sobraram sem ("produto(s) com saldo sem descricao"). Para
-resolver de vez, inclua na exportação do saldo físico a coluna **Descrição**
-do produto: o app passa a usar ela primeiro, e o "Nome Cientif" vira reserva.
-Também aceita os nomes "Desc. Produto" e "Descricao do Produto".
+**De onde vem a descrição do produto?** Do saldo físico (SB2, "Nome Cientif"),
+conferido com o cadastro (SB1) por **grupo + código**. O grupo são os dois
+primeiros dígitos da filial: 02 é a TGM e 10 é a STP. O mesmo código é outro
+produto em cada grupo, por isso o app nunca usa a descrição de um grupo no outro.
+
+- As duas falam do mesmo produto: vale a mais completa. A SB1 corta o nome em 30
+  letras e perde o número da peça; a SB2 costuma trazer inteiro.
+- A SB2 veio vazia, ou com um nome que não tem nada a ver: vale a SB1.
+
+A SB1 só precisa ser exportada de novo quando entrar produto novo. Ela traz preço e
+contas contábeis; o app usa só `Filial`, `Grupo`, `Tipo`, `Codigo` e `Descricao`,
+então as outras colunas podem ser apagadas antes de publicar.
+
+**Produto aparece "(sem descrição)"?** Ele não está na SB1 (ou ela não está na
+pasta `dados`) e o saldo físico veio com o nome vazio. Exporte a SB1 sem filtro de
+filial e coloque na pasta `dados`.
 
 **O app atualiza e depois volta para uma base antiga?** O GitHub Pages está
 publicando de dois jeitos ao mesmo tempo, e o segundo publica por cima uma
@@ -537,6 +546,7 @@ internas (SD3) precisa ter `Filial`, `Produto`, `TP Movimento`, `Quantidade` e
 `Endereco`. Para o filtro por tipo funcionar, a exportação precisa trazer o
 tipo do produto preenchido (`Tipo Produto` ou `Tipo`). Movimentos estornados
 ficam de fora sozinhos. A SBZ precisa ter `Filial`, `Codigo` e `Contr.Endere`.
+A SB1 precisa ter `Filial`, `Grupo`, `Tipo`, `Codigo` e `Descricao`.
 
 **Sobre o "controla endereço".** O indicador vem da SBZ, que é por filial. Ele
 aparece na lista de produtos e na ficha do produto (bloco "Onde está"). Na

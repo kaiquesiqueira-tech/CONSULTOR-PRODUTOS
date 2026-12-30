@@ -946,7 +946,7 @@ function store(k,v){ try{ if(v===undefined) return JSON.parse(localStorage.getIt
 
 /* ---------- montagem dos itens ---------- */
 var ITENS = [], PORLOC = {}, ID = 0;
-function addItem(f, c, d, rows){
+function addItem(f, c, d, rows, busca){   // busca: palavras do outro nome do produto (SB1/SB2), só para achar
   var saldo=0, emp=0, valor=0, prev=0, aend=0, ultS=0, ultM=0, ends=[], somaEnd=0, arms=[];
   for(var i=0;i<rows.length;i++){
     var r=rows[i];
@@ -963,7 +963,7 @@ function addItem(f, c, d, rows){
     // o que ainda está a endereçar explica a diferença: não é divergência
     div: ends.length>0 && Math.abs(somaEnd+aend-saldo)>0.001 && SEMSB2.indexOf(FIL[f])<0,
     semEnd: saldo>0 && ends.length===0,
-    idx: c+' '+norm(d) };
+    idx: c+' '+norm(d)+(busca ? ' '+norm(busca) : '') };
   ITENS.push(it);
   for(var k=0;k<ends.length;k++){
     (PORLOC[ends[k].e] = PORLOC[ends[k].e] || []).push({it:it, q:ends[k].q, emp:ends[k].emp, arm:ends[k].arm});
@@ -972,7 +972,7 @@ function addItem(f, c, d, rows){
 }
 function lerControle(v){ return v === 1 ? true : v === 0 ? false : null; }
 D.ativos.forEach(function(a){
-  var it = addItem(a.f, a.c, DESCS[a.d]||'(sem descrição)', a.r);
+  var it = addItem(a.f, a.c, DESCS[a.d]||'(sem descrição)', a.r, a.b);
   it.ctrl = lerControle(a.e);
   it.pp = a.p === undefined ? null : a.p;
 });
@@ -1023,9 +1023,9 @@ function zeradosPedaco(n){
   var fim = Math.min(D.zerados.length, ZER.feito + n);
   for(; ZER.feito < fim; ZER.feito++){
     var z = D.zerados[ZER.feito];
-    var it = addItem(z[0], z[1], DESCS[z[2]]||'(sem descrição)', []);
+    var it = addItem(z[0], z[1], DESCS[z[2]]||'(sem descrição)', [], z[6]);
     it.ultS = z[3]; it.zero = true; it.ctrl = lerControle(z[4]);
-    it.pp = z[5] === undefined ? null : z[5];
+    it.pp = z[5] === undefined || z[5] === null ? null : z[5];
     MAPA[it.f + '|' + it.c] = it;
   }
   if(ZER.feito >= D.zerados.length) ZER.ok = true;
@@ -2646,7 +2646,8 @@ etqCorpo.addEventListener('click', function(e){ if(e.target.closest('#etq-imprim
    acontece antes de você conferir e confirmar.
    ====================================================================== */
 var ATT_TIPOS = {SB2: 'Saldo físico', SBF: 'Saldo por endereço', SDA: 'A endereçar',
-                 SD3: 'Movimentações (SD3)', SD3R: 'Relação de movimentações', SBZ: 'Indicadores (SBZ)'};
+                 SD3: 'Movimentações (SD3)', SD3R: 'Relação de movimentações', SBZ: 'Indicadores (SBZ)',
+                 SB1: 'Cadastro de produtos (SB1)'};
 var ATT_LEITOR = {src: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
                   integridade: 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw'};
 var ATT = {arqs: [], destino: '', servidor: null, repo: null, plano: null, lote: '', etapa: 'escolher',
@@ -2698,7 +2699,7 @@ function attAcentos(s){   // o servidor escreve sem acento (por causa da janela 
 }
 function attTam(n){ return n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
 function attRotulo(a){
-  return (ATT_TIPOS[a.t] || 'não reconhecida') + (a.f && a.f.length ? ' · ' + (a.f.length > 4 ? a.f.length + ' filiais' : a.f.join(', ')) : '');
+  return (ATT_TIPOS[a.t] || 'não reconhecida') + (a.f && a.f.length ? ' · ' + (a.t === 'SB1' ? 'grupo ' : '') + (a.f.length > 4 ? a.f.length + ' filiais' : a.f.join(', ')) : '');
 }
 
 function attAbrir(){
@@ -2842,6 +2843,7 @@ function attTipoPorColunas(c){   // a mesma regra, na mesma ordem, do build.py
                                                    'descprod', 'descrprod', 'descrproduto'].indexOf(simples(n)) >= 0; });
   if(c.indexOf('Saldo Atual') >= 0 && (c.indexOf('Nome Cientif') >= 0 || temDescricao)) return 'SB2';
   if(tem(['Qtd Original', 'Saldo', 'Documento'])) return 'SDA';
+  if(tem(['Codigo', 'Descricao', 'Grupo', 'Tipo'])) return 'SB1';   // antes da SBZ: também pode ter Contr.Endere
   if(tem(['Contr.Endere', 'Codigo'])) return 'SBZ';
   if(tem(['TP Movimento', 'Endereco', 'Quantidade'])) return 'SD3';
   if(tem(['TP Movimento', 'Qtd. Saida'])) return 'SD3R';
@@ -2865,7 +2867,7 @@ function attAnalisar(nome, buf){
     if(x === null || x === undefined) continue;
     var s = (typeof x === 'number' && Number.isInteger(x)) ? String(x) : String(x).trim();
     if(!s) continue;
-    s = s.padStart(6, '0');
+    s = t === 'SB1' ? (s.length <= 2 ? s.padStart(2, '0') : s.padStart(6, '0').slice(0, 2)) : s.padStart(6, '0');   // a SB1 vem só com o grupo (02, 10)
     if(/[^0]/.test(s)) fs[s] = 1;                // célula vazia ou "000000" não é filial
   }
   return {n: nome, t: t, f: Object.keys(fs).sort(), erro: null};

@@ -560,6 +560,10 @@ def ler_planilha(caminho):
         return "SB2", df, None
     if {"Qtd Original", "Saldo", "Documento"} <= colunas:
         return "SDA", df, None
+    # a SB1 tem de vir antes da SBZ: ela tambem pode trazer a coluna Contr.Endere
+    if {"Codigo", "Descricao", "Grupo", "Tipo"} <= colunas:
+        sb1 = df[["Filial", "Codigo", "Descricao"]].rename(columns={"Codigo": "Produto"})
+        return "SB1", sb1, None
     if {"Contr.Endere", "Codigo"} <= colunas:
         return "SBZ", df.rename(columns={"Codigo": "Produto"}), None
     if {"TP Movimento", "Endereco", "Quantidade"} <= colunas:
@@ -573,7 +577,8 @@ def ler_planilha(caminho):
 # atualizar a base pelo app: o que cada planilha e, e o que ela substitui
 # --------------------------------------------------------------------------
 TIPOS = {"SB2": "Saldo fisico", "SBF": "Saldo por endereco", "SDA": "A enderecar",
-         "SD3": "Movimentacoes (SD3)", "SD3R": "Relacao de movimentacoes", "SBZ": "Indicadores (SBZ)"}
+         "SD3": "Movimentacoes (SD3)", "SD3R": "Relacao de movimentacoes", "SBZ": "Indicadores (SBZ)",
+         "SB1": "Cadastro de produtos (SB1)"}
 ARQUIVOS_LIDOS = []   # o que o ultimo build leu: [{"n": nome, "t": tipo, "f": [filiais]}]
 
 
@@ -596,9 +601,42 @@ def coluna_descricao(colunas):
     return None
 
 
-def filiais_da_planilha(df):
+def grupo_empresa(valor):
+    """Os dois primeiros digitos da filial: 02 = TGM, 10 = STP. A SB1 vem so com o grupo
+    ('10'); as outras tabelas vem com a filial inteira ('100106')."""
+    c = chave(valor, 2)
+    return c if len(c) <= 2 else c.zfill(6)[:2]
+
+
+def palavras(texto):
+    """Palavras de 3 letras ou mais, sem acento, para ver se dois nomes falam do mesmo produto."""
+    import unicodedata
+    t = unicodedata.normalize("NFD", texto.upper()).encode("ascii", "ignore").decode()
+    return set(w for w in re.split(r"[^A-Z0-9]+", t) if len(w) > 2)
+
+
+def melhor_descricao(saldo, cadastro, cadastro_do_outro=""):
+    """Junta o nome do saldo fisico (SB2) com o do cadastro (SB1) do MESMO grupo + codigo.
+
+    A SB1 diz qual e o produto, mas corta o nome em 30 letras e perde o numero da peca;
+    a SB2 costuma trazer o nome inteiro. Entao: se os dois falam do mesmo produto, vale o
+    mais completo; se nao tem nada a ver um com o outro, vale o cadastro."""
+    if not cadastro or not saldo:
+        return saldo or cadastro
+    if saldo.startswith(cadastro):
+        return saldo
+    if cadastro_do_outro and saldo.startswith(cadastro_do_outro):
+        return cadastro          # nome do outro grupo veio parar no saldo fisico
+    a, b = palavras(saldo), palavras(cadastro)
+    mesmo = any(x == y or (len(y) > 3 and x.startswith(y[:4])) for x in a for y in b)
+    return cadastro if not mesmo or len(cadastro) >= len(saldo) else saldo
+
+
+def filiais_da_planilha(df, tipo=None):
     if df is None or "Filial" not in df.columns:
         return []
+    if tipo == "SB1":
+        return sorted(set(g for g in (grupo_empresa(v) for v in df["Filial"]) if g and g.strip("0")))
     # celula vazia vira "" ou "000000": nenhuma das duas e filial
     return sorted(set(c for c in (chave(v, 6) for v in df["Filial"]) if c and c.strip("0")))
 
@@ -606,7 +644,7 @@ def filiais_da_planilha(df):
 def analisar_planilha(caminho):
     """Tipo e filiais de uma planilha, sem montar nada. Usado para conferir um envio."""
     tipo, df, erro = ler_planilha(caminho)
-    return {"n": os.path.basename(caminho), "t": tipo, "f": filiais_da_planilha(df) if tipo else [], "erro": erro}
+    return {"n": os.path.basename(caminho), "t": tipo, "f": filiais_da_planilha(df, tipo) if tipo else [], "erro": erro}
 
 
 def mesma_familia(novo, atual):
@@ -731,7 +769,17 @@ def coluna(df, nome):
 # --------------------------------------------------------------------------
 # montagem da base
 # --------------------------------------------------------------------------
-def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
+def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
+    # SB1: descricao por GRUPO + codigo. O mesmo codigo e outro produto na TGM (02) e na
+    # STP (10), entao a descricao nunca pode passar de um grupo para o outro.
+    desc_sb1 = {}
+    if sb1 is not None and not sb1.empty:
+        for f, p, d in zip(sb1["Filial"], sb1["Produto"], sb1["Descricao"]):
+            g, p = grupo_empresa(f), chave(p, 9)
+            d = "" if pd.isna(d) else str(d).strip()
+            if g and p and d and d.lower() != "nan":
+                desc_sb1[(g, p)] = d
+
     for df in (sb2, sbf, sda, sd3, sbz):
         if df is None or df.empty:
             continue
@@ -805,13 +853,14 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
                     return v
         return ""
 
-    desc_produto = {}   # a melhor descricao de cada codigo, em qualquer filial
+    desc_produto = {}   # a melhor descricao de cada codigo no saldo fisico, por grupo (02, 10)
     if sb2 is not None and not sb2.empty:
         for _, r in sb2.iterrows():
             k = (r["F"], r["P"])
             desc = desc_da_linha(r)
-            if len(desc) > len(desc_produto.get(r["P"], "")):
-                desc_produto[r["P"]] = desc
+            gp = (r["F"][:2], r["P"])
+            if len(desc) > len(desc_produto.get(gp, "")):
+                desc_produto[gp] = desc
             it = itens.setdefault(k, {"f": idx_filial[r["F"]], "c": r["P"], "d": "", "r": []})
             if len(desc) > len(it["d"]):
                 it["d"] = desc
@@ -835,12 +884,30 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         it["r"].append([a, 0, 0, 0, 0, 0, 0, 0, 0,
                         [[e, round(v[0], 3), round(v[1], 3)] for e, v in sorted(ends.items())]])
 
-    # produto sem descricao nesta filial: usa a do mesmo codigo em outra filial
-    completadas = 0
+    # descricao: a do saldo fisico da filial (ou de outra filial DO MESMO GRUPO), conferida
+    # com o cadastro (SB1) do mesmo grupo. Nunca a do outro grupo.
+    completadas = trocadas = 0
     for (f, p), it in itens.items():
-        if not it["d"] and desc_produto.get(p):
-            it["d"] = desc_produto[p]
+        gp = (f[:2], p)
+        antes = it["d"]
+        cad = desc_sb1.get(gp, "")
+        it["d"] = melhor_descricao(antes or desc_produto.get(gp, ""), cad,
+                                   desc_sb1.get(({"02": "10", "10": "02"}.get(f[:2]), p), ""))
+        # o nome que nao aparece continua valendo na busca ("PARAF. SEX" se acha por PARAFUSO)
+        mostra = it["d"].upper()
+        extra = []
+        for w in (antes + " " + cad).upper().split():
+            if len(w) > 2 and w not in mostra and w not in extra:
+                extra.append(w)
+        if extra:
+            it["b"] = " ".join(extra)
+        if not antes and it["d"]:
             completadas += 1
+        elif it["d"] != antes:
+            trocadas += 1
+    if desc_sb1:
+        print("  descricao (SB1) .... %d produtos sem nome completados, %d ajustados pelo cadastro"
+              % (completadas, trocadas))
 
     # SBZ: indicador por filial. 1 = controla endereco, 0 = nao controla.
     # Produto fora da SBZ fica sem a chave: o indicador dele mora no SB1.
@@ -873,10 +940,12 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
         else:
             ultima = max([r[6] for r in it["r"]] + [0]) or max([r[7] for r in it["r"]] + [0])
             z = [it["f"], it["c"], ref(it["d"]), ultima]
-            if "e" in it or "p" in it:
+            if "e" in it or "p" in it or "b" in it:
                 z.append(it.get("e"))
-            if "p" in it:
-                z.append(it["p"])
+            if "p" in it or "b" in it:
+                z.append(it.get("p"))
+            if "b" in it:
+                z.append(it["b"])
             zerados.append(z)
 
     # descricao vem so da coluna "Nome Cientif" do saldo fisico. Se ela vier vazia
@@ -893,9 +962,9 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
     elif sem_desc:
         AVISOS.append(
             "%d produto(s) com saldo sem descricao: o Protheus mandou vazio%s. Exemplos: %s.\n"
-            "  Para resolver: preencha no cadastro, ou exporte o saldo fisico com a\n"
-            "  coluna 'Descricao' do produto (o app usa ela antes do 'Nome Cientif')."
-            % (len(sem_desc), " (%d completados com a descricao de outra filial)" % completadas if completadas else "",
+            "  Para resolver: exporte a SB1 (cadastro de produtos) sem filtro de filial\n"
+            "  e coloque na pasta 'dados'."
+            % (len(sem_desc), " (%d completados com a SB1 ou outra filial do mesmo grupo)" % completadas if completadas else "",
                ", ".join(a["c"] for a in sem_desc[:5])))
 
     # B04: item com saldo e nenhuma linha de endereco. O app nao sabe dizer onde buscar.
@@ -951,8 +1020,8 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None):
 
     def desc_do_item(f, p):
         it = itens.get((f, p))
-        if not it:
-            return ""
+        if not it:   # nao esta no saldo fisico desta filial: cadastro ou outra filial do mesmo grupo
+            return desc_sb1.get((f[:2], p)) or desc_produto.get((f[:2], p)) or ""
         d = it.get("d")
         return textos[d] if isinstance(d, int) else (d or "")
 
@@ -1100,13 +1169,13 @@ def principal(saida=None):
 
     del AVISOS[:]
     lidos = []
-    partes_sb2, partes_sbf, partes_sda, partes_sd3, partes_sd3r, partes_sbz = [], [], [], [], [], []
+    partes_sb2, partes_sbf, partes_sda, partes_sd3, partes_sd3r, partes_sbz, partes_sb1 = [], [], [], [], [], [], []
     print("Lendo planilhas de 'dados':")
     for caminho in arquivos:
         nome = os.path.basename(caminho)
         tipo, df, erro = ler_planilha(caminho)
         if tipo:
-            lidos.append({"n": nome, "t": tipo, "f": filiais_da_planilha(df)})
+            lidos.append({"n": nome, "t": tipo, "f": filiais_da_planilha(df, tipo)})
         quando = datetime.datetime.fromtimestamp(os.path.getmtime(caminho)).strftime("%d/%m/%Y %H:%M")
         if tipo == "SB2":
             partes_sb2.append(df)
@@ -1123,6 +1192,9 @@ def principal(saida=None):
         elif tipo == "SBZ":
             partes_sbz.append(df)
             print("  [indicadores]     %-33s %6d linhas   %s" % (nome[:33], len(df), quando))
+        elif tipo == "SB1":
+            partes_sb1.append(df)
+            print("  [cadastro]       %-34s %6d linhas   %s" % (nome[:34], len(df), quando))
         elif tipo == "SD3R":
             partes_sd3r.append((nome, df, quando))
         else:
@@ -1158,7 +1230,14 @@ def principal(saida=None):
 
     sbz = pd.concat(partes_sbz, ignore_index=True) if partes_sbz else None
 
-    base = montar(sb2, sbf, sda, sd3, sbz)
+    sb1 = pd.concat(partes_sb1, ignore_index=True) if partes_sb1 else None
+    if sb1 is not None:
+        faltam = sorted(set(grupo_empresa(v) for v in sb2["Filial"]) - set(filiais_da_planilha(sb1, "SB1"))) if sb2 is not None else []
+        if faltam:
+            AVISOS.append("A SB1 nao tem produtos do grupo %s: nele a descricao vem so do saldo fisico.\n"
+                          "  Exporte a SB1 sem filtro de filial." % ", ".join(faltam))
+
+    base = montar(sb2, sbf, sda, sd3, sbz, sb1)
 
     modelo = os.path.join(RAIZ, "template.html")
     if not os.path.exists(modelo):
