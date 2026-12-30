@@ -63,6 +63,15 @@ PASTA_DADOS = os.path.join(RAIZ, "dados")
 INCLUIR_CUSTOS = True
 
 # ---------------------------------------------------------------------
+#  FILIAIS_DO_APP
+#     As filiais que aparecem no consultor. A SB2 unificada traz tambem
+#     020101 e 020901, que nao sao do almoxarifado: ficam de fora daqui.
+#     Para incluir uma filial, acrescente o codigo na lista.
+#     Lista vazia [] = mostra todas as que vierem nas planilhas.
+# ---------------------------------------------------------------------
+FILIAIS_DO_APP = ["020102", "020202", "020302", "100102", "100106"]
+
+# ---------------------------------------------------------------------
 #  APP INSTALAVEL E OFFLINE
 #  O build gera, junto com o index.html, os arquivos que deixam o
 #  consultor ser instalado no celular e funcionar sem internet:
@@ -562,7 +571,10 @@ def ler_planilha(caminho):
         return "SDA", df, None
     # a SB1 tem de vir antes da SBZ: ela tambem pode trazer a coluna Contr.Endere
     if {"Codigo", "Descricao", "Grupo", "Tipo"} <= colunas:
-        sb1 = df[["Filial", "Codigo", "Descricao"]].rename(columns={"Codigo": "Produto"})
+        # "Nome Completo" nao vem do Protheus: e a descricao inteira, guardada de uma SB2
+        # exportada no grupo certo, porque a SB1 corta o nome em 30 letras
+        cols = ["Filial", "Codigo", "Descricao"] + [c for c in ("Nome Completo",) if c in colunas]
+        sb1 = df[cols].rename(columns={"Codigo": "Produto"})
         return "SB1", sb1, None
     if {"Contr.Endere", "Codigo"} <= colunas:
         return "SBZ", df.rename(columns={"Codigo": "Produto"}), None
@@ -772,13 +784,28 @@ def coluna(df, nome):
 def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
     # SB1: descricao por GRUPO + codigo. O mesmo codigo e outro produto na TGM (02) e na
     # STP (10), entao a descricao nunca pode passar de um grupo para o outro.
-    desc_sb1 = {}
+    desc_sb1, nome_completo = {}, {}
     if sb1 is not None and not sb1.empty:
-        for f, p, d in zip(sb1["Filial"], sb1["Produto"], sb1["Descricao"]):
+        completos = sb1["Nome Completo"] if "Nome Completo" in sb1.columns else [None] * len(sb1)
+        for f, p, d, n in zip(sb1["Filial"], sb1["Produto"], sb1["Descricao"], completos):
             g, p = grupo_empresa(f), chave(p, 9)
             d = "" if pd.isna(d) else str(d).strip()
             if g and p and d and d.lower() != "nan":
                 desc_sb1[(g, p)] = d
+                if not pd.isna(n) and str(n).strip():
+                    nome_completo[(g, p)] = str(n).strip()
+
+    if FILIAIS_DO_APP:
+        def so_do_app(df):
+            if df is None or df.empty:
+                return df
+            return df[df["Filial"].apply(lambda v: chave(v, 6)).isin(FILIAIS_DO_APP)].copy()
+        if sb2 is not None and not sb2.empty:
+            outras = [f for f in filiais_da_planilha(sb2) if f not in FILIAIS_DO_APP]
+            if outras:
+                AVISOS.append("Filial %s veio no saldo fisico e ficou FORA do app: nao esta em\n"
+                              "  FILIAIS_DO_APP, no comeco do build.py." % ", ".join(outras))
+        sb2, sbf, sda, sd3, sbz = [so_do_app(x) for x in (sb2, sbf, sda, sd3, sbz)]
 
     for df in (sb2, sbf, sda, sd3, sbz):
         if df is None or df.empty:
@@ -846,12 +873,34 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
     col_desc = coluna_descricao(sb2.columns) if sb2 is not None else None
 
     def desc_da_linha(r):
+        if r["F"][:2] in nomes_ruins:
+            return ""
         for c in (col_desc, "Nome Cientif"):
             if c and c in r.index and not pd.isna(r[c]):
                 v = str(r[c]).strip()
                 if v and v.lower() != "nan":
                     return v
         return ""
+
+    # O Protheus preenche o "Nome Cientif" com o cadastro do grupo em que se esta LOGADO: uma
+    # SB2 unificada exportada na TGM traz os codigos da STP com o nome do produto da TGM (ou
+    # vazio). Se isso aparece num grupo, nenhum nome do saldo fisico dele serve: vale a SB1.
+    nomes_ruins = set()
+    if desc_sb1 and sb2 is not None and not sb2.empty and "Nome Cientif" in sb2.columns:
+        placar = {}
+        for f, p, d in zip(sb2["F"], sb2["P"], sb2["Nome Cientif"]):
+            d = "" if pd.isna(d) else str(d).strip()
+            g = f[:2]
+            certo, outro = desc_sb1.get((g, p), ""), desc_sb1.get(({"02": "10", "10": "02"}.get(g), p), "")
+            if d and certo and outro and certo != outro:
+                n = placar.setdefault(g, [0, 0])
+                n[0] += d.startswith(certo)
+                n[1] += d.startswith(outro)
+        nomes_ruins = set(g for g, (certo, outro) in placar.items() if outro > 5 and outro > certo * 0.05)
+        if nomes_ruins:
+            AVISOS.append("O saldo fisico do grupo %s veio com nomes do OUTRO grupo (exportado logado nele).\n"
+                          "  O app ignorou esses nomes e usou a SB1. Os saldos estao certos."
+                          % ", ".join(sorted(nomes_ruins)))
 
     desc_produto = {}   # a melhor descricao de cada codigo no saldo fisico, por grupo (02, 10)
     if sb2 is not None and not sb2.empty:
@@ -891,7 +940,7 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
         gp = (f[:2], p)
         antes = it["d"]
         cad = desc_sb1.get(gp, "")
-        it["d"] = melhor_descricao(antes or desc_produto.get(gp, ""), cad,
+        it["d"] = melhor_descricao(antes or desc_produto.get(gp, "") or nome_completo.get(gp, ""), cad,
                                    desc_sb1.get(({"02": "10", "10": "02"}.get(f[:2]), p), ""))
         # o nome que nao aparece continua valendo na busca ("PARAF. SEX" se acha por PARAFUSO)
         mostra = it["d"].upper()
@@ -1021,7 +1070,7 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
     def desc_do_item(f, p):
         it = itens.get((f, p))
         if not it:   # nao esta no saldo fisico desta filial: cadastro ou outra filial do mesmo grupo
-            return desc_sb1.get((f[:2], p)) or desc_produto.get((f[:2], p)) or ""
+            return nome_completo.get((f[:2], p)) or desc_sb1.get((f[:2], p)) or desc_produto.get((f[:2], p)) or ""
         d = it.get("d")
         return textos[d] if isinstance(d, int) else (d or "")
 
