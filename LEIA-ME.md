@@ -476,9 +476,14 @@ produto em cada grupo, por isso o app nunca usa a descrição de um grupo no out
   letras e perde o número da peça; a SB2 costuma trazer inteiro.
 - A SB2 veio vazia, ou com um nome que não tem nada a ver: vale a SB1.
 
-A SB1 só precisa ser exportada de novo quando entrar produto novo. Ela traz preço e
-contas contábeis; o app usa só `Filial`, `Grupo`, `Tipo`, `Codigo` e `Descricao`,
-então as outras colunas podem ser apagadas antes de publicar.
+**Trocar a SB1.** Só é preciso quando entrar produto novo. Exporte sem filtro de
+filial (tem de vir a TGM e a STP) e publique pelo app ou pelo `publicar.bat`. Preço,
+contas contábeis e as outras colunas são retirados antes de ir para o GitHub; se vier
+um grupo só, o app recusa. Os nomes que a SB1 corta ficam em `nomes_completos.csv`,
+na pasta do projeto: não apague esse arquivo.
+
+**SB2 unificada.** Exporte com todas as filiais e use sempre o nome `SB2.xlsx`. Pode
+estar logado na TGM: o app percebe que os nomes da STP vieram trocados e usa a SB1.
 
 **Produto aparece "(sem descrição)"?** Ele não está na SB1 (ou ela não está na
 pasta `dados`) e o saldo físico veio com o nome vazio. Exporte a SB1 sem filtro de

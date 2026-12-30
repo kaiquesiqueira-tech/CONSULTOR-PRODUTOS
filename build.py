@@ -571,10 +571,7 @@ def ler_planilha(caminho):
         return "SDA", df, None
     # a SB1 tem de vir antes da SBZ: ela tambem pode trazer a coluna Contr.Endere
     if {"Codigo", "Descricao", "Grupo", "Tipo"} <= colunas:
-        # "Nome Completo" nao vem do Protheus: e a descricao inteira, guardada de uma SB2
-        # exportada no grupo certo, porque a SB1 corta o nome em 30 letras
-        cols = ["Filial", "Codigo", "Descricao"] + [c for c in ("Nome Completo",) if c in colunas]
-        sb1 = df[cols].rename(columns={"Codigo": "Produto"})
+        sb1 = df[["Filial", "Codigo", "Descricao"]].rename(columns={"Codigo": "Produto"})
         return "SB1", sb1, None
     if {"Contr.Endere", "Codigo"} <= colunas:
         return "SBZ", df.rename(columns={"Codigo": "Produto"}), None
@@ -620,6 +617,59 @@ def grupo_empresa(valor):
     return c if len(c) <= 2 else c.zfill(6)[:2]
 
 
+ARQUIVO_NOMES = os.path.join(RAIZ, "nomes_completos.csv")
+COLUNAS_SB1 = ["Filial", "Grupo", "Tipo", "Codigo", "Descricao", "Unidade"]
+
+
+def ler_nomes_completos():
+    """Nome inteiro dos produtos que a SB1 corta em 30 letras, por grupo + codigo. Foi tirado
+    das SB2 antigas, exportadas no grupo certo. Fica fora da pasta 'dados' para que trocar
+    a SB1 nunca apague esses nomes."""
+    import csv
+    nomes = {}
+    try:
+        with open(ARQUIVO_NOMES, encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f, delimiter=";"):
+                if r.get("grupo") and r.get("codigo") and (r.get("nome") or "").strip():
+                    nomes[(r["grupo"].strip().zfill(2), r["codigo"].strip().zfill(9))] = r["nome"].strip()
+    except OSError:
+        pass
+    return nomes
+
+
+def enxugar_sb1(caminho):
+    """Deixa na SB1 so as colunas que o app usa. A exportacao do Protheus traz mais de 200,
+    com ultimo preco e contas contabeis, e a pasta 'dados' vai para um repositorio publico.
+    So mexe em planilha que seja mesmo a SB1. Devolve o caminho do arquivo que ficou."""
+    topo = ler_excel(caminho, header=None, nrows=15, dtype=object)
+    for i in range(len(topo)):
+        cab = [str(v).strip() for v in topo.iloc[i].tolist() if not pd.isna(v)]
+        if {"Filial", "Codigo", "Descricao", "Grupo", "Tipo"} <= set(cab) and "Saldo Atual" not in cab:
+            break
+    else:
+        return caminho
+    if set(cab) <= set(COLUNAS_SB1):
+        return caminho
+    df = ler_excel(caminho, header=i)
+    df.columns = [str(c).strip() for c in df.columns]
+    df = df[[c for c in COLUNAS_SB1 if c in df.columns]]
+    destino = os.path.splitext(caminho)[0] + ".xlsx"
+    import shutil
+    import tempfile
+    pasta = tempfile.mkdtemp()                       # fora de 'dados': a vigia nao ve pela metade
+    try:
+        provisorio = os.path.join(pasta, "SB1.xlsx")
+        with pd.ExcelWriter(provisorio, engine="openpyxl") as w:
+            df.to_excel(w, index=False, sheet_name="SB1")
+        shutil.copyfile(provisorio, destino)
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+    if os.path.normcase(destino) != os.path.normcase(caminho):
+        os.remove(caminho)
+    print("  SB1: ficaram so as colunas que o app usa (preco e contas contabeis sairam).")
+    return destino
+
+
 def palavras(texto):
     """Palavras de 3 letras ou mais, sem acento, para ver se dois nomes falam do mesmo produto."""
     import unicodedata
@@ -656,7 +706,11 @@ def filiais_da_planilha(df, tipo=None):
 def analisar_planilha(caminho):
     """Tipo e filiais de uma planilha, sem montar nada. Usado para conferir um envio."""
     tipo, df, erro = ler_planilha(caminho)
-    return {"n": os.path.basename(caminho), "t": tipo, "f": filiais_da_planilha(df, tipo) if tipo else [], "erro": erro}
+    fs = filiais_da_planilha(df, tipo) if tipo else []
+    if tipo == "SB1" and not {"02", "10"} <= set(fs):   # a mesma regra existe no app
+        return {"n": os.path.basename(caminho), "t": None, "f": [], "erro":
+                "a SB1 veio so com o grupo %s. Exporte de novo sem filtro de filial" % (", ".join(fs) or "nenhum")}
+    return {"n": os.path.basename(caminho), "t": tipo, "f": fs, "erro": erro}
 
 
 def mesma_familia(novo, atual):
@@ -677,6 +731,10 @@ def plano_de_troca(novos, atuais):
             if atual["n"] == novo["n"]:
                 saem.append(dict(atual, por=novo["n"], motivo="mesmo nome"))
                 vistos.add(atual["n"])
+                falta = [f for f in sorted(fa - fn) if len(f) < 6 or not FILIAIS_DO_APP or f in FILIAIS_DO_APP]
+                if falta and atual.get("t") == novo["t"]:
+                    avisos.append("ATENCAO: %s nova nao tem %s, que a atual tem. Se confirmar, esses produtos somem do app."
+                                  % (novo["n"], ", ".join(falta)))
             elif atual.get("t") and mesma_familia(novo["t"], atual["t"]) and fa <= fn:
                 saem.append(dict(atual, por=novo["n"], motivo="mesmo tipo e filiais"))
                 vistos.add(atual["n"])
@@ -784,16 +842,13 @@ def coluna(df, nome):
 def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
     # SB1: descricao por GRUPO + codigo. O mesmo codigo e outro produto na TGM (02) e na
     # STP (10), entao a descricao nunca pode passar de um grupo para o outro.
-    desc_sb1, nome_completo = {}, {}
+    desc_sb1, nome_completo = {}, ler_nomes_completos()
     if sb1 is not None and not sb1.empty:
-        completos = sb1["Nome Completo"] if "Nome Completo" in sb1.columns else [None] * len(sb1)
-        for f, p, d, n in zip(sb1["Filial"], sb1["Produto"], sb1["Descricao"], completos):
+        for f, p, d in zip(sb1["Filial"], sb1["Produto"], sb1["Descricao"]):
             g, p = grupo_empresa(f), chave(p, 9)
             d = "" if pd.isna(d) else str(d).strip()
             if g and p and d and d.lower() != "nan":
                 desc_sb1[(g, p)] = d
-                if not pd.isna(n) and str(n).strip():
-                    nome_completo[(g, p)] = str(n).strip()
 
     if FILIAIS_DO_APP:
         def so_do_app(df):
@@ -892,10 +947,8 @@ def montar(sb2, sbf, sda=None, sd3=None, sbz=None, sb1=None):
             d = "" if pd.isna(d) else str(d).strip()
             g = f[:2]
             certo, outro = desc_sb1.get((g, p), ""), desc_sb1.get(({"02": "10", "10": "02"}.get(g), p), "")
-            if d and certo and outro and certo != outro:
-                n = placar.setdefault(g, [0, 0])
-                n[0] += d.startswith(certo)
-                n[1] += d.startswith(outro)
+            if d and outro and certo != outro:      # sem "certo": a SB1 veio sem este grupo
+                placar.setdefault(g, [0, 0])[1 if d.startswith(outro) and not (certo and d.startswith(certo)) else 0] += 1
         nomes_ruins = set(g for g, (certo, outro) in placar.items() if outro > 5 and outro > certo * 0.05)
         if nomes_ruins:
             AVISOS.append("O saldo fisico do grupo %s veio com nomes do OUTRO grupo (exportado logado nele).\n"
@@ -1221,6 +1274,13 @@ def principal(saida=None):
     partes_sb2, partes_sbf, partes_sda, partes_sd3, partes_sd3r, partes_sbz, partes_sb1 = [], [], [], [], [], [], []
     print("Lendo planilhas de 'dados':")
     for caminho in arquivos:
+        if not os.environ.get("GITHUB_ACTIONS"):      # no GitHub ja seria tarde: o arquivo ja subiu
+            try:
+                caminho = enxugar_sb1(caminho)
+            except Exception as falha:
+                # para aqui de proposito: seguir mandaria preco e contas para o repositorio publico
+                raise RuntimeError("nao consegui tirar as colunas de preco de %s (%s). Feche a planilha no "
+                                   "Excel e publique de novo. Nada foi enviado." % (os.path.basename(caminho), falha))
         nome = os.path.basename(caminho)
         tipo, df, erro = ler_planilha(caminho)
         if tipo:
@@ -1299,6 +1359,7 @@ def principal(saida=None):
     base["appv"] = marca_app
     base["arquivos"] = lidos
     base["repo"] = repositorio()
+    base["filsApp"] = FILIAIS_DO_APP
     ARQUIVOS_LIDOS[:] = lidos
 
     dados = json.dumps(base, ensure_ascii=False, separators=(",", ":"))

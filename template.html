@@ -2870,7 +2870,28 @@ function attAnalisar(nome, buf){
     s = t === 'SB1' ? (s.length <= 2 ? s.padStart(2, '0') : s.padStart(6, '0').slice(0, 2)) : s.padStart(6, '0');   // a SB1 vem só com o grupo (02, 10)
     if(/[^0]/.test(s)) fs[s] = 1;                // célula vazia ou "000000" não é filial
   }
-  return {n: nome, t: t, f: Object.keys(fs).sort(), erro: null};
+  var info = {n: nome, t: t, f: Object.keys(fs).sort(), erro: null};
+  if(t === 'SB1'){
+    if(!fs['02'] || !fs['10'])     // pela metade, um grupo ficaria sem nome (a mesma regra do build.py)
+      return {n: nome, t: null, f: [], erro: 'a SB1 veio só com o grupo ' + (info.f.join(', ') || 'nenhum') + '. Exporte de novo sem filtro de filial'};
+    info.enxuta = attEnxugarSB1(linhas, cab, cols);
+  }
+  return info;
+}
+/* A SB1 do Protheus tem mais de 200 colunas, com último preço e contas contábeis, e o
+   repositório é público: só saem daqui as colunas que o app usa. */
+var ATT_COLUNAS_SB1 = ['Filial', 'Grupo', 'Tipo', 'Codigo', 'Descricao', 'Unidade'];
+function attEnxugarSB1(linhas, cab, cols){
+  var usa = ATT_COLUNAS_SB1.filter(function(c){ return cols.indexOf(c) >= 0; });
+  if(cols.every(function(c){ return !c || usa.indexOf(c) >= 0; })) return null;     // já está enxuta
+  var idx = usa.map(function(c){ return cols.indexOf(c); }), novas = [usa];
+  for(var i = cab + 1; i < linhas.length; i++){
+    var l = linhas[i];
+    if(l && l.length) novas.push(idx.map(function(k){ return l[k] === undefined ? null : l[k]; }));
+  }
+  var wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(novas), 'SB1');
+  return XLSX.write(wb, {type: 'array', bookType: 'xlsx', compression: true});
 }
 function attPlano(novos, atuais){   // a mesma regra do build.py (plano_de_troca)
   var saem = [], avisos = [], vistos = {};
@@ -2880,7 +2901,11 @@ function attPlano(novos, atuais){   // a mesma regra do build.py (plano_de_troca
       var fa = a.f || [], familia = a.t && (nv.t === a.t || (nv.t === 'SD3' && a.t === 'SD3R'));
       var cobre = fa.every(function(x){ return nv.f.indexOf(x) >= 0; });
       var falta = fa.filter(function(x){ return nv.f.indexOf(x) < 0; });
-      if(a.n === nv.n){ saem.push({n: a.n, t: a.t, f: fa, por: nv.n, motivo: 'mesmo nome'}); vistos[a.n] = 1; }
+      if(a.n === nv.n){ saem.push({n: a.n, t: a.t, f: fa, por: nv.n, motivo: 'mesmo nome'}); vistos[a.n] = 1;
+        var some = falta.filter(function(x){ return x.length < 6 || !(D.filsApp || []).length || D.filsApp.indexOf(x) >= 0; });
+        if(some.length && a.t === nv.t)
+          avisos.push('ATENÇÃO: ' + nv.n + ' nova não tem ' + some.join(', ') + ', que a atual tem. Se confirmar, esses produtos somem do app.');
+      }
       else if(familia && cobre){ saem.push({n: a.n, t: a.t, f: fa, por: nv.n, motivo: 'mesmo tipo e filiais'}); vistos[a.n] = 1; }
       else if(familia && falta.length < fa.length)
         avisos.push(nv.n + ' cobre só parte das filiais de ' + a.n + ' (' + falta.join(', ') + '): a antiga fica. ' +
@@ -2928,14 +2953,18 @@ async function attConferirGithub(){
   (Array.isArray(lista) ? lista : []).forEach(function(x){ if(x.type === 'file') ATT.listaRepo[x.name] = x.sha; });
   ATT.msg = 'Carregando o leitor de planilhas…'; attRender();
   await attCarregarLeitor();
-  var novos = [], recusados = [];
+  var novos = [], recusados = [], enxutas = [];
   for(var i = 0; i < ATT.arqs.length; i++){
     var a = ATT.arqs[i];
     ATT.msg = 'Lendo ' + a.name + ' (' + (i + 1) + ' de ' + ATT.arqs.length + ')…'; attRender();
     await new Promise(function(ok){ setTimeout(ok, 30); });     // deixa a tela mostrar o recado antes de ler
     var buf = await a.arrayBuffer();
     var info = attAnalisar(a.name, buf);
-    if(info.t){ novos.push(info); ATT.buffers[a.name] = buf; } else recusados.push(info);
+    if(info.t){
+      if(info.enxuta){ enxutas.push(a.name); buf = info.enxuta; }
+      delete info.enxuta;
+      novos.push(info); ATT.buffers[a.name] = buf;
+    } else recusados.push(info);
   }
   // o que está hoje no GitHub: tipo e filiais vêm do último build; o resto só sai se tiver o mesmo nome
   var conhecidos = {};
@@ -2944,6 +2973,7 @@ async function attConferirGithub(){
     .map(function(n){ return conhecidos[n] || {n: n, t: null, f: []}; });
   var p = attPlano(novos, atuais);
   p.recusados = recusados;
+  enxutas.forEach(function(n){ p.avisos.push(n + ': vão só filial, grupo, tipo, código, descrição e unidade. Preço e contas contábeis não são enviados.'); });
   return p;
 }
 async function attAplicarGithub(tentativa){
